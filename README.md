@@ -19,6 +19,20 @@ dependencies.
   <img src="https://img.shields.io/badge/license-MIT-7dd3fc" alt="MIT">
 </p>
 
+<p align="center">
+  <a href="#features">Features</a> &nbsp;•&nbsp;
+  <a href="#how-it-works">How it works</a> &nbsp;•&nbsp;
+  <a href="#patches">Patches</a> &nbsp;•&nbsp;
+  <a href="#requirements">Requirements</a> &nbsp;•&nbsp;
+  <a href="#install--build">Install</a> &nbsp;•&nbsp;
+  <a href="#usage">Usage</a> &nbsp;•&nbsp;
+  <a href="#safety">Safety</a> &nbsp;•&nbsp;
+  <a href="#development">Development</a> &nbsp;•&nbsp;
+  <a href="#license">License</a>
+</p>
+
+---
+
 ## Features
 
 - **Ad-free Spotify** — banner ads, home ads and audio ad banners are patched out
