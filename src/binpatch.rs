@@ -12,21 +12,66 @@
 //! * `block_gabo`     - disable the `gabo-receiver-service` ad telemetry endpoint
 //!
 //! All replacements keep the byte length unchanged, so the executable layout
-//! (and its signature checksum) stays valid. The original executable is kept
-//! as `Spotify.exe.spotrust.bak` so `restore` can bring it back.
+//! (and its signature checksum) stays valid. The original binary is kept as
+//! `<file>.spotrust.bak` so `restore` can bring it back.
+//!
+//! Target selection follows SpotX: modern builds (Spotify >= 1.2.70.253, which
+//! ship `Spotify.dll` next to `Spotify.exe`) get these patches in `Spotify.dll`
+//! and only the version-range-valid subset (`block_update` and the gabo
+//! telemetry endpoint; the `slots`/`payload` rewrites were retired after
+//! 1.2.93 where the DLL semantic patches take over). Classic builds get all
+//! five in `Spotify.exe`.
 
 use std::fs;
+use std::path::PathBuf;
 
 use crate::error::{Result, SpotrustError};
 use crate::patches_data::{BINARY_PATCHES, BinaryPatch};
 use crate::paths::SpotifyPaths;
 use crate::rewriter;
 
+/// The `others.binary` patches applicable to classic `Spotify.exe` builds.
+pub const EXE_PATCH_NAMES: &[&str] = &[
+    "others.binary.block_update",
+    "others.binary.block_slots",
+    "others.binary.block_slots_2",
+    "others.binary.block_slots_3",
+    "others.binary.block_gabo",
+];
+
+/// The `others.binary` patches SpotX still applies to `Spotify.dll` on modern
+/// builds (version ranges open-ended or >= 1.2.74, without the slot rewrites).
+pub const DLL_PATCH_NAMES: &[&str] = &["others.binary.block_update", "others.binary.block_gabo"];
+
+/// Picks the binary that receives the `others.binary` patches: `Spotify.dll`
+/// on modern builds, otherwise `Spotify.exe`.
+fn target(paths: &SpotifyPaths) -> Option<(PathBuf, &'static str, &'static [&'static str])> {
+    let dll = paths.dll();
+    if dll.is_file() {
+        return Some((dll, "Spotify.dll", DLL_PATCH_NAMES));
+    }
+    let exe = paths.exe();
+    if exe.is_file() {
+        return Some((exe, "Spotify.exe", EXE_PATCH_NAMES));
+    }
+    None
+}
+
+/// Number of `others.binary` patches expected for this installation (5 for
+/// classic builds, 2 for modern `Spotify.dll` builds, 0 when neither exists).
+pub fn total(paths: &SpotifyPaths) -> usize {
+    target(paths).map(|(_, _, names)| names.len()).unwrap_or(0)
+}
+
 /// What the binary patch step did, for the CLI to print.
 #[derive(Debug, Clone, Default)]
 pub struct BinaryReport {
     /// `Spotify.exe` exists and was inspected.
     pub exe_found: bool,
+    /// File that was patched: `Spotify.exe` or `Spotify.dll`.
+    pub target: &'static str,
+    /// Number of patches applicable to this build.
+    pub total: usize,
     /// Patches that matched, with the number of replacements.
     pub applied: Vec<(String, usize)>,
     /// Patches already present in `Spotify.exe` before this run.
@@ -72,11 +117,18 @@ fn matches(text: &str, pattern: &str) -> Result<usize> {
     rewriter::count_matches(text, &pattern).map_err(SpotrustError::InvalidRegex)
 }
 
+fn selected(names: &[&str]) -> Vec<&'static BinaryPatch> {
+    BINARY_PATCHES
+        .iter()
+        .filter(|patch| names.contains(&patch.name))
+        .collect()
+}
+
 /// Number of binary patches whose `add` marker is already present in `bytes`.
-pub fn applied_count(bytes: &[u8]) -> Result<usize> {
+pub fn applied_count(bytes: &[u8], names: &[&str]) -> Result<usize> {
     let text = bytes_to_text(bytes);
     let mut count = 0usize;
-    for patch in BINARY_PATCHES {
+    for patch in selected(names) {
         if matches(&text, patch.add)? > 0 {
             count += 1;
         }
@@ -85,9 +137,9 @@ pub fn applied_count(bytes: &[u8]) -> Result<usize> {
 }
 
 /// Number of binary patches that are not applied yet but whose pattern is present.
-fn pending_count(text: &str) -> Result<usize> {
+fn pending_count(text: &str, names: &[&str]) -> Result<usize> {
     let mut count = 0usize;
-    for patch in BINARY_PATCHES {
+    for patch in selected(names) {
         if matches(text, patch.add)? == 0 && matches(text, patch.pattern)? > 0 {
             count += 1;
         }
@@ -107,14 +159,14 @@ struct BinaryEdit {
 ///
 /// Each replacement must keep the byte length unchanged; anything else is
 /// reported as an error instead of producing a corrupt executable.
-fn patch_bytes_inner(bytes: &[u8]) -> Result<BinaryEdit> {
+fn patch_bytes_inner(bytes: &[u8], names: &[&str]) -> Result<BinaryEdit> {
     let mut text = bytes_to_text(bytes);
     let mut applied = Vec::new();
     let mut already = Vec::new();
     let mut skipped = Vec::new();
     let mut changed = false;
 
-    for patch in BINARY_PATCHES {
+    for patch in selected(names) {
         apply_one(
             &mut text,
             patch,
@@ -178,21 +230,28 @@ fn apply_one(
     Ok(())
 }
 
-/// Patches `Spotify.exe` in place, keeping the untouched original as
-/// `Spotify.exe.spotrust.bak`.
+/// Patches the selected binary in place, keeping the untouched original as
+/// `<file>.spotrust.bak`.
 ///
-/// Returns `Ok(None)` when the executable does not exist next to `Apps\`.
+/// Returns `Ok(None)` when neither `Spotify.dll` nor `Spotify.exe` exists next
+/// to `Apps\`.
 pub fn apply(paths: &SpotifyPaths) -> Result<Option<BinaryReport>> {
-    let exe = paths.exe();
-    if !exe.is_file() {
+    let Some((file, target_name, names)) = target(paths) else {
         return Ok(None);
-    }
+    };
+    let exe = file;
     let original = fs::read(&exe).map_err(|e| SpotrustError::io(&exe, e))?;
-    let edit = patch_bytes_inner(&original)?;
+    let edit = patch_bytes_inner(&original, names)?;
     let patched = edit.bytes;
-    let backup = paths.backup_exe();
+    let backup = if target_name == "Spotify.dll" {
+        paths.backup_dll()
+    } else {
+        paths.backup_exe()
+    };
     let mut report = BinaryReport {
         exe_found: true,
+        target: target_name,
+        total: names.len(),
         applied: edit.applied,
         already_applied: edit.already_applied,
         skipped: edit.skipped,
@@ -223,9 +282,9 @@ pub fn apply(paths: &SpotifyPaths) -> Result<Option<BinaryReport>> {
         if report.backup_created {
             let _ = fs::remove_file(&backup);
         }
-        return Err(SpotrustError::Pool(
-            "Spotify.exe verification failed after binary patch; original restored".into(),
-        ));
+        return Err(SpotrustError::Pool(format!(
+            "{target_name} verification failed after binary patch; original restored"
+        )));
     }
     Ok(Some(report))
 }
@@ -249,13 +308,12 @@ pub fn backup_size(paths: &SpotifyPaths) -> u64 {
 
 /// `(applied, pending)` counts for `status` / `verify` without changing anything.
 pub fn state(paths: &SpotifyPaths) -> Result<(usize, usize)> {
-    let exe = paths.exe();
-    if !exe.is_file() {
+    let Some((file, _, names)) = target(paths) else {
         return Ok((0, 0));
-    }
-    let bytes = fs::read(&exe).map_err(|e| SpotrustError::io(&exe, e))?;
+    };
+    let bytes = fs::read(&file).map_err(|e| SpotrustError::io(&file, e))?;
     let text = bytes_to_text(&bytes);
-    Ok((applied_count(&bytes)?, pending_count(&text)?))
+    Ok((applied_count(&bytes, names)?, pending_count(&text, names)?))
 }
 
 #[cfg(test)]
@@ -280,8 +338,8 @@ mod tests {
     #[test]
     fn patches_all_groups_and_is_idempotent() {
         let original = fake_exe();
-        assert_eq!(applied_count(&original).unwrap(), 0);
-        let edit = patch_bytes_inner(&original).unwrap();
+        assert_eq!(applied_count(&original, EXE_PATCH_NAMES).unwrap(), 0);
+        let edit = patch_bytes_inner(&original, EXE_PATCH_NAMES).unwrap();
         let patched = edit.bytes;
         let applied = edit.applied;
         let already = edit.already_applied;
@@ -297,10 +355,13 @@ mod tests {
         assert!(text.contains("ad_fetch_error\0\0}payload="));
         assert!(text.contains("dodo-receiver-service/public/v3/events/"));
         assert_eq!(patched.last(), original.last());
-        assert_eq!(applied_count(&patched).unwrap(), BINARY_PATCHES.len());
+        assert_eq!(
+            applied_count(&patched, EXE_PATCH_NAMES).unwrap(),
+            BINARY_PATCHES.len()
+        );
 
         // Second pass: nothing to replace, everything reported as already applied.
-        let again_edit = patch_bytes_inner(&patched).unwrap();
+        let again_edit = patch_bytes_inner(&patched, EXE_PATCH_NAMES).unwrap();
         let again = again_edit.bytes;
         let applied2 = again_edit.applied;
         let already2 = again_edit.already_applied;
@@ -314,7 +375,7 @@ mod tests {
     #[test]
     fn missing_patterns_are_skipped() {
         let bytes = b"MZ nothing here";
-        let edit = patch_bytes_inner(bytes).unwrap();
+        let edit = patch_bytes_inner(bytes, EXE_PATCH_NAMES).unwrap();
         let patched = edit.bytes;
         let applied = edit.applied;
         let already = edit.already_applied;
@@ -323,5 +384,29 @@ mod tests {
         assert!(applied.is_empty());
         assert!(already.is_empty());
         assert_eq!(skipped.len(), BINARY_PATCHES.len());
+    }
+
+    #[test]
+    fn dll_subset_skips_the_retired_slot_rewrites() {
+        // A modern Spotify.dll carries the slots metadata strings but SpotX no
+        // longer rewrites them there; only block_update and gabo apply.
+        let mut fake = Vec::new();
+        fake.extend_from_slice(b"MZ");
+        fake.extend_from_slice(b"desktop-update/v2/update\0");
+        fake.extend_from_slice(b"core-ad-fetcher\0\0\0\0\0\0\0\0slots");
+        fake.extend_from_slice(&[0u8; 27]);
+        fake.extend_from_slice(b"state\0");
+        fake.extend_from_slice(b"gabo-receiver-service/public/v3/events/\0");
+        let edit = patch_bytes_inner(&fake, DLL_PATCH_NAMES).unwrap();
+        let applied: Vec<_> = edit.applied.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            applied,
+            vec!["others.binary.block_update", "others.binary.block_gabo"]
+        );
+        let text = bytes_to_text(&edit.bytes);
+        assert!(text.contains("desktop-update/v7/update"));
+        assert!(text.contains("dodo-receiver-service/public/v3/events/"));
+        assert!(text.contains("slots"), "slots metadata must stay intact");
+        assert_eq!(edit.bytes.len(), fake.len());
     }
 }

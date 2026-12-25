@@ -1,4 +1,4 @@
-use std::fs;
+﻿use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -599,5 +599,73 @@ fn binary_patches_spotify_exe_and_restores_it() {
     assert_eq!(fs::read(&exe_path).unwrap(), original_exe);
     assert!(!spotify.join("Spotify.exe.spotrust.bak").exists());
 
+    let _ = fs::remove_dir_all(&spotify);
+}
+
+#[test]
+fn split_layout_archive_is_bootstrapped_and_patched() {
+    let dir = temp_dir("splitlayout");
+    let spotify = spotrust::sample::write_sample_install(&dir).unwrap();
+    let spa = spotify.join("Apps").join("xpui.spa");
+
+    // Turn the sample archive into a modern split-layout archive.
+    let mut archive = spotrust::sample::sample_archive();
+    assert!(archive.remove("xpui.js"));
+    archive.insert("xpui-snapshot.js", b"boot();".to_vec(), false);
+    if let Some(css) = archive.get_mut("xpui.css") {
+        css.name = "xpui-snapshot.css".to_string();
+    }
+    let html = spotrust::sample::sample_html()
+        .replace("xpui.js", "xpui-snapshot.js")
+        .replace("xpui.css", "xpui-snapshot.css");
+    archive.insert("index.html", html.into_bytes(), false);
+    archive.save(&spa).unwrap();
+    let original_spa = fs::read(&spa).unwrap();
+
+    // Module table is stored as UTF-16LE in v8_context_snapshot.bin.
+    let modules = format!(
+        "var __webpack_modules__={{ {}//# sourceMappingURL=xpui-modules.js.map",
+        spotrust::sample::sample_js()
+    );
+    let mut snapshot = Vec::new();
+    for unit in format!("padding {modules} trailing").encode_utf16() {
+        snapshot.extend_from_slice(&unit.to_le_bytes());
+    }
+    fs::write(spotify.join("v8_context_snapshot.bin"), &snapshot).unwrap();
+
+    let p = spotify.to_string_lossy().to_string();
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert!(out.status.success(), "{}\n{}", stdout(&out), stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("modern split layout detected"), "{text}");
+    assert!(text.contains("VariousJs.product_state"), "{text}");
+
+    let patched = SpaArchive::read(&spa).unwrap();
+    assert!(patched.get("xpui.js").is_some());
+    assert!(patched.get("xpui-snapshot.js").is_none());
+    assert!(patched.get("xpui-snapshot.css").is_none());
+    assert!(patched.get("xpui.css").is_some());
+    let js = String::from_utf8(patched.get("xpui.js").unwrap().data.clone()).unwrap();
+    assert!(
+        js.starts_with("var __webpack_modules__={"),
+        "{}",
+        &js[..60.min(js.len())]
+    );
+    assert!(js.contains("boot();"));
+    assert!(js.contains(&format!(
+        "// Patched by Spotrust {}",
+        env!("CARGO_PKG_VERSION")
+    )));
+    let html = String::from_utf8(patched.get("index.html").unwrap().data.clone()).unwrap();
+    assert!(html.contains("/xpui.js") && !html.contains("xpui-snapshot"));
+    assert!(html.contains("/spotrust/spotrust.js"));
+
+    let v = run(&["--path", &p, "verify"]);
+    assert!(v.status.success(), "{}", stdout(&v));
+
+    // Restore brings the split-layout archive back byte for byte.
+    let r = run(&["--path", &p, "restore", "--remove-backup"]);
+    assert!(r.status.success(), "{}", stderr(&r));
+    assert_eq!(fs::read(&spa).unwrap(), original_spa);
     let _ = fs::remove_dir_all(&spotify);
 }

@@ -28,6 +28,32 @@ function Get-SpotifyVersion {
     try { return [string](Get-Item -LiteralPath $spExe).VersionInfo.ProductVersion } catch { return '' }
 }
 
+function Test-SplitSpa {
+    param([string]$Path)
+    # Modern clients (1.2.64+) ship xpui-snapshot.js instead of a single xpui.js.
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return $false }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+        try {
+            $names = @($zip.Entries | ForEach-Object { $_.FullName })
+        } finally {
+            $zip.Dispose()
+        }
+        return (($names -contains 'xpui-snapshot.js') -and ($names -notcontains 'xpui.js'))
+    } catch {
+        return $false
+    }
+}
+
+function Test-SplitClient {
+    # The live archive is split before Spotrust runs, and its backup keeps the
+    # split shape after Spotrust has folded the live archive into classic names.
+    if (Test-SplitSpa $spa) { return $true }
+    $bak = Join-Path $spApp 'Apps\xpui.spa.spotrust.bak'
+    return (Test-SplitSpa $bak)
+}
+
 function Stop-Spotify {
     Get-Process -Name 'Spotify' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
@@ -71,7 +97,7 @@ if ($env:GETSPOTIFY -eq '1') {
         Write-Host '  Spotify desktop not found - installing it...'
         Install-Spotify
         Write-Host '  Spotify installed.'
-    } elseif ($version -ne $PINNED) {
+    } elseif ($version -ne $PINNED -and -not (Test-SplitClient)) {
         $shown = if ($version) { $version } else { 'unknown version' }
         Write-Host ('  Spotify ' + $shown + ' is installed, but Spotrust patches ' + $PINNED + '.')
         Write-Host ('  Reinstalling Spotify ' + $PINNED + ' cleanly (your login data is kept)...')

@@ -184,6 +184,9 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
     if outcome.restored_first {
         ok_line("existing patch restored from backup first");
     }
+    if outcome.split_layout {
+        ok_line("modern split layout detected - module table folded back into xpui.js");
+    }
     if outcome.used_spotx_backup {
         ok_line(
             "SpotX patch detected - using its original archive Apps/xpui.bak as the clean base",
@@ -227,9 +230,10 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
     if let Some(exe) = &outcome.exe {
         println!();
         println!(
-            "  binary patches on Spotify.exe: {}/{}:",
+            "  binary patches on {}: {}/{}:",
+            exe.target,
             exe.applied_total(),
-            spotrust::patches_data::BINARY_PATCHES.len()
+            exe.total
         );
         for (name, count) in &exe.applied {
             println!("    + {name:<34} {count}x");
@@ -238,12 +242,13 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
             println!("    + {name:<34} already applied");
         }
         for name in &exe.skipped {
-            println!("    - {name:<34} pattern absent in this exe");
+            println!("    - {name:<34} pattern absent in this binary");
         }
+        let backup_name = format!("{}.spotrust.bak", exe.target);
         if exe.backup_created {
-            ok_line("backup saved: Spotify.exe.spotrust.bak");
+            ok_line(&format!("backup saved: {backup_name}"));
         } else {
-            ok_line("backup present: Spotify.exe.spotrust.bak");
+            ok_line(&format!("backup present: {backup_name}"));
         }
     } else {
         println!();
@@ -462,7 +467,11 @@ fn print_status(st: &Status) {
         } else {
             format!("not patched (0/{} - patterns absent)", st.exe_total)
         };
-        println!("  exe       : Spotify.exe {exe_state}");
+        if st.dll.found {
+            println!("  binary    : Spotify.dll {exe_state}");
+        } else {
+            println!("  exe       : Spotify.exe {exe_state}");
+        }
         println!(
             "  exe backup: {}",
             if st.exe_backup_size > 0 {
@@ -523,8 +532,14 @@ fn print_verify(v: &VerifyReport) {
     println!("  index.html links : {}", mark(v.index_links_helper));
     println!("  css rules        : {}", mark(v.css_has_rules));
     if v.exe_found {
+        let label = if v.dll.found {
+            "binary patches"
+        } else {
+            "exe patches"
+        };
         println!(
-            "  exe patches      : {} ({}/{})",
+            "  {:<17}: {} ({}/{})",
+            label,
             mark(v.exe_applied == v.exe_total),
             v.exe_applied,
             v.exe_total

@@ -32,8 +32,10 @@ pub fn is_split_layout(archive: &SpaArchive) -> bool {
 /// `var __webpack_modules__={` and `//# sourceMappingURL=xpui-modules.js.map`.
 pub fn extract_webpack_modules(snapshot: &[u8]) -> Option<String> {
     let chars: Vec<u16> = snapshot
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     // Decoding the whole snapshot is the simplest faithful match for SpotX's
     // UTF-16LE read; the module table is an ASCII slice of it.
@@ -74,7 +76,8 @@ pub fn bootstrap(archive: &mut SpaArchive, dir: &Path) -> Result<bool> {
                 dir.display()
             ))
         })?;
-    let snapshot = std::fs::read(&snapshot_path).map_err(|e| SpotrustError::io(&snapshot_path, e))?;
+    let snapshot =
+        std::fs::read(&snapshot_path).map_err(|e| SpotrustError::io(&snapshot_path, e))?;
     let modules = extract_webpack_modules(&snapshot).ok_or_else(|| {
         SpotrustError::Zip(format!(
             "webpack module table was not found in {}",
@@ -88,7 +91,6 @@ pub fn bootstrap(archive: &mut SpaArchive, dir: &Path) -> Result<bool> {
     let body = String::from_utf8(snapshot_entry.data.clone())
         .map_err(|_| SpotrustError::Zip("entry xpui-snapshot.js is not valid UTF-8".into()))?;
     let stored = snapshot_entry.stored;
-    drop(snapshot_entry);
 
     let mut combined = String::with_capacity(modules.len() + 1 + body.len());
     combined.push_str(&modules);
@@ -138,7 +140,9 @@ mod tests {
 
     #[test]
     fn extracts_modules_between_the_markers() {
-        let snapshot = utf16le("padding\u{0}var __webpack_modules__={1:function(){return 7}}//# sourceMappingURL=xpui-modules.js.map\u{0}trailing");
+        let snapshot = utf16le(
+            "padding\u{0}var __webpack_modules__={1:function(){return 7}}//# sourceMappingURL=xpui-modules.js.map\u{0}trailing",
+        );
         assert_eq!(
             extract_webpack_modules(&snapshot).as_deref(),
             Some("var __webpack_modules__={1:function(){return 7}}")
@@ -160,12 +164,17 @@ mod tests {
     fn bootstraps_a_split_archive_from_a_snapshot_file() {
         let dir = std::env::temp_dir().join(format!("spotrust_split_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let snap = utf16le("xx var __webpack_modules__={9:function(){}}//# sourceMappingURL=xpui-modules.js.map yy");
+        let snap = utf16le(
+            "xx var __webpack_modules__={9:function(){}}//# sourceMappingURL=xpui-modules.js.map yy",
+        );
         std::fs::write(dir.join("v8_context_snapshot.bin"), snap).unwrap();
 
         let mut archive = SpaArchive {
             entries: vec![
-                entry("index.html", r#"<link href="/xpui-snapshot.css"><script src="/xpui-snapshot.js"></script>"#),
+                entry(
+                    "index.html",
+                    r#"<link href="/xpui-snapshot.css"><script src="/xpui-snapshot.js"></script>"#,
+                ),
                 entry("xpui-snapshot.js", "boot();"),
                 entry("xpui-snapshot.css", "body{}"),
             ],
@@ -174,7 +183,9 @@ mod tests {
         assert!(bootstrap(&mut archive, &dir).unwrap());
         assert!(!is_split_layout(&archive));
         assert_eq!(
-            archive.get("xpui.js").map(|e| String::from_utf8_lossy(&e.data).into_owned()),
+            archive
+                .get("xpui.js")
+                .map(|e| String::from_utf8_lossy(&e.data).into_owned()),
             Some("var __webpack_modules__={9:function(){}}\nboot();".to_string())
         );
         assert!(archive.get("xpui-snapshot.js").is_none());

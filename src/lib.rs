@@ -32,6 +32,7 @@ pub mod paths;
 pub mod pe;
 pub mod rewriter;
 pub mod sample;
+pub mod split;
 pub mod zipfile;
 
 pub use error::{Result, SpotrustError};
@@ -62,6 +63,9 @@ pub struct PatchOutcome {
     /// Result of the `Spotify.dll` layer (`found == false` when the build has
     /// no `Spotify.dll` next to `Apps\`).
     pub dll: DllReport,
+    /// The source archive used the modern split layout and was folded into the
+    /// classic single-bundle shape in memory before patching.
+    pub split_layout: bool,
 }
 
 /// Snapshot of the install state, as shown by `spotrust status`.
@@ -194,8 +198,12 @@ where
     }
 
     let source_path = base_archive.unwrap_or_else(|| paths.spa());
-    let result = (|| -> Result<(PatchReport, Option<BinaryReport>, DllReport)> {
+    let result = (|| -> Result<(PatchReport, Option<BinaryReport>, DllReport, bool)> {
         let mut archive = SpaArchive::read(&source_path)?;
+        // Modern (1.2.64+) clients ship a split UI; fold the webpack module
+        // table from v8_context_snapshot.bin back in front of xpui-snapshot.js
+        // so the classic patch set applies unchanged.
+        let split_layout = split::bootstrap(&mut archive, &paths.dir)?;
         let report = patch::patch_archive(&mut archive, opt)?;
         before_write(paths)?;
         archive.save(&paths.spa())?;
@@ -205,11 +213,11 @@ where
         // Spotify.exe and shares its backup.
         let exe = binpatch::apply(paths)?;
         let dll = dllpatch::apply(paths)?;
-        Ok((report, exe, dll))
+        Ok((report, exe, dll, split_layout))
     })();
 
     match result {
-        Ok((report, exe, dll)) => Ok(PatchOutcome {
+        Ok((report, exe, dll, split_layout)) => Ok(PatchOutcome {
             restored_first,
             backup_created,
             used_spotx_backup,
@@ -217,6 +225,7 @@ where
             report,
             exe,
             dll,
+            split_layout,
         }),
         Err(e) => {
             // Roll back a backup we created in this run so the install is not
@@ -288,7 +297,7 @@ pub fn status(paths: &SpotifyPaths) -> Result<Status> {
         exe_found: paths.exe().is_file(),
         exe_applied,
         exe_pending,
-        exe_total: crate::patches_data::BINARY_PATCHES.len(),
+        exe_total: binpatch::total(paths),
         exe_backup_size: binpatch::backup_size(paths),
         dll: dllpatch::inspect(paths)?,
     })
@@ -350,7 +359,7 @@ pub fn verify(paths: &SpotifyPaths) -> Result<VerifyReport> {
         css_bytes: css.len(),
         exe_found: paths.exe().is_file(),
         exe_applied,
-        exe_total: crate::patches_data::BINARY_PATCHES.len(),
+        exe_total: binpatch::total(paths),
         dll: dllpatch::inspect(paths)?,
     })
 }
