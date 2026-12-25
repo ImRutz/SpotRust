@@ -20,7 +20,7 @@ It is also built to live alongside **SpotX**: on a SpotX-patched client it rebui
 from SpotX's clean `Apps\xpui.bak` (falling back to patching on top without
 duplicating anything), and Windows users can patch or restore with SpotX-style
 one-click `.bat` launchers — `Spotrust.bat`, `Spotrust_Auto.bat`, `Uninstall.bat` —
-that always fetch and replace the newest release binary.
+that always fetch and replace the newest release binary and, on a PC without Spotify, install the known-good Spotify build first.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Rust-1.x-fb923c?logo=rust&logoColor=white" alt="Rust">
@@ -58,7 +58,7 @@ that always fetch and replace the newest release binary.
 - **Verify & status** — checks archive integrity, marker, helper files and `index.html` links after patching
 - **Idempotent** — running `patch` again restores the backup first and re-applies cleanly
 - **SpotX-friendly** — detects SpotX-patched clients, uses SpotX's clean `Apps\xpui.bak` as the base, and skips patches that are already applied instead of duplicating them
-- **One-click `.bat` launchers** — `Spotrust.bat`, `Spotrust_Auto.bat` and `Uninstall.bat` (modelled on SpotX's launchers) fetch the latest `spotrust.exe` from the release, replace the local copy and run it
+- **One-click `.bat` launchers** — `Spotrust.bat`, `Spotrust_Auto.bat` and `Uninstall.bat` (modelled on SpotX's launchers) fetch the latest `spotrust.exe` from the release, replace the local copy, install Spotify first if the client is missing, and run it
 - **Safe failure** — a failed first patch rolls back: the backup is removed and `xpui.spa` is left untouched
 
 ## How it works
@@ -122,7 +122,7 @@ checks that it runs, installs it to `%LOCALAPPDATA%\Programs\Spotrust`, and adds
 user `PATH` (open a new terminal afterwards). Installer options when run as a file:
 
 ```powershell
-.\install.ps1 -Version v0.1.2 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.3 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Manual download:** grab `spotrust.exe` (or the `.zip`) from the
@@ -135,13 +135,21 @@ Prefer a double-click over typing commands? Grab a `.bat` from the repo root (or
 
 | File | What it does |
 |------|--------------|
-| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), then runs `spotrust patch` (asks y/N). |
-| `Spotrust_Auto.bat` | Same, unattended: runs `spotrust patch -y`. |
+| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), installs Spotify if it is missing, then runs `spotrust patch` (asks y/N). |
+| `Spotrust_Auto.bat` | Same, unattended: installs Spotify if missing, then runs `spotrust patch -y`. |
 | `Uninstall.bat` | Refreshes the binary the same way, then runs `spotrust restore --remove-backup` to bring the original `xpui.spa` back. |
 
 Each launcher always fetches `releases/latest/download/spotrust.exe`, so the local exe is updated automatically
 on every run. Flags live on the `set "PARAM=..."` line at the top of the file, for example
 `set "PARAM=--hide-podcasts --cache-limit 4000"`. The window stays open (`pause`) so you can read the result.
+
+`Spotrust.bat` and `Spotrust_Auto.bat` also cover a PC that does not have Spotify yet: when
+`%APPDATA%\Spotify\Apps\xpui.spa` is missing they download and silently install **Spotify 1.2.63.394** - the newest
+single-bundle build (`xpui.js`) the bundled patch definitions match - from the LoaderSpot/SpotX installer mirror
+(falling back to the official `SpotifySetup.exe`), wait for the client to appear, then continue with the patch.
+Nothing is downloaded when Spotify is already installed. The switch is the `set "GETSPOTIFY=1"` line at the top
+of the file; set it to `0` to turn the auto-install off.
+
 
 ### Container package (GitHub Packages)
 
@@ -149,10 +157,10 @@ The same release payload (`spotrust.exe`, `install.ps1`, both READMEs, `LICENSE`
 OCI package on GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.2 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.3 -o spotrust
 ```
 
-Tags: `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — package page:
+Tags: `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — package page:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source
@@ -280,8 +288,11 @@ The JavaScript patterns in `data/patches.json` come from
 re-implements the patcher itself in Rust and keeps the same patch semantics.
 Not affiliated with Spotify or SpotX.
 
-Tested against Spotify 1.3.13.2972 on Windows: 10 patch groups applied, 5 version-gated
-groups skipped, patched `xpui.js` parses with `node --check`, `verify` reports healthy.
+Tested against Spotify 1.2.63.394 on Windows (classic single-bundle build): 12 patch groups
+applied, 3 version-gated groups skipped, patched `xpui.js` parses with `node --check`,
+`verify` reports healthy. Builds that split the UI into chunks (`xpui-snapshot.js`, e.g.
+Spotify 1.2.64+/1.2.99/1.3.14) are not matched by the current patch definitions yet - which is
+why the launchers install the known-good 1.2.63.394 build.
 
 ## License
 

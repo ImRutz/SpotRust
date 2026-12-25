@@ -12,6 +12,10 @@ setlocal
 ::   -y                 skip the confirmation prompt
 set "PARAM=--remove-backup"
 set "CMD=restore"
+:: 1 = when the Spotify desktop client is missing, download and silently install it first.
+::     Installs the known-good Spotify 1.2.63.394 build (newest single-bundle xpui.js
+::     build the bundled patches match), then patches it. Skipped when Spotify is installed.
+set "GETSPOTIFY=0"
 
 :: Always fetch the newest release binary and replace the installed copy.
 set "URL=https://github.com/ImRutz/Spotrust/releases/latest/download/spotrust.exe"
@@ -20,7 +24,7 @@ set "EXE=%DIR%\spotrust.exe"
 
 echo.
 echo   Spotrust - fetching the latest release binary...
-"%SYSTEMROOT%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Force -Path $env:DIR | Out-Null; iwr -useb $env:URL -OutFile $env:EXE; Write-Host ('  installed: ' + (Join-Path $env:DIR 'spotrust.exe') + ' (' + (& $env:EXE --version) + ')'); $a = @($env:CMD); if ($env:PARAM) { $a += $env:PARAM.Split(' ') }; & $env:EXE @a"
+"%SYSTEMROOT%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Force -Path $env:DIR | Out-Null; iwr -useb $env:URL -OutFile $env:EXE; Write-Host ('  installed: ' + (Join-Path $env:DIR 'spotrust.exe') + ' (' + (& $env:EXE --version) + ')'); $spa = Join-Path $env:APPDATA 'Spotify\Apps\xpui.spa'; if ($env:GETSPOTIFY -eq '1' -and -not (Test-Path -LiteralPath $spa)) { Write-Host '  Spotify desktop not found - downloading the installer...'; $setup = Join-Path $env:TEMP 'SpotifySetup.exe'; $ok = $false; foreach ($u in @('https://loadspot.amd64fox1.workers.dev/download/spotify_installer-1.2.63.394.g126b0d89-x64.exe', 'https://download.scdn.co/SpotifySetup.exe')) { try { iwr -useb -UserAgent 'Mozilla/5.0' -Uri $u -OutFile $setup; $ok = $true; break } catch { Write-Host ('  download failed: ' + $u) } }; if (-not $ok) { throw 'could not download the Spotify installer - check your connection and run this launcher again.' }; Start-Process -FilePath $setup -ArgumentList '/silent' | Out-Null; for ($i=0; $i -lt 150 -and -not (Test-Path -LiteralPath $spa); $i++) { Start-Sleep -Seconds 2 }; if (-not (Test-Path -LiteralPath $spa)) { throw 'Spotify installer finished but Apps\xpui.spa was not found - open Spotify once and run this launcher again.' }; Start-Sleep -Seconds 3; Write-Host '  Spotify installed.' }; $a = @($env:CMD); if ($env:PARAM) { $a += $env:PARAM.Split(' ') }; & $env:EXE @a"
 set "CODE=%ERRORLEVEL%"
 
 if not "%CODE%"=="0" (
