@@ -10,10 +10,10 @@
 
 **SpotX-style ad-block patcher for the Spotify desktop client — written in Rust.**
 
-Spotrust patches Spotify's `xpui.spa` bundle directly on disk: it adds ad-block and
-premium-behaviour patches to the minified JavaScript/CSS, injects a tiny runtime
-helper, and keeps a backup of the original so you can undo everything with one
-command.
+Spotrust patches Spotify's `xpui.spa` bundle and `Spotify.exe` directly on disk: it adds
+ad-block and premium-behaviour patches to the minified JavaScript/CSS, applies in-place
+binary patches to the executable that stop the ad-slot requests, injects a tiny runtime
+helper, and keeps a backup of the originals so you can undo everything with one command.
 
 It is also built to live alongside **SpotX**: on a SpotX-patched client it rebuilds
 from SpotX's clean `Apps\xpui.bak` (falling back to patching on top without
@@ -58,7 +58,7 @@ that always fetch and replace the newest release binary and, on a PC without Spo
 - **Verify & status** — checks archive integrity, marker, helper files, `index.html` links and the `Spotify.exe` binary patches after patching
 - **Idempotent** — running `patch` again restores the backup first and re-applies cleanly
 - **SpotX-friendly** — detects SpotX-patched clients, uses SpotX's clean `Apps\xpui.bak` as the base, and skips patches that are already applied instead of duplicating them
-- **One-click `.bat` launchers** — `Spotrust.bat`, `Spotrust_Auto.bat` and `Uninstall.bat` (modelled on SpotX's launchers) fetch the latest `spotrust.exe` from the release, replace the local copy, install Spotify first if the client is missing, and run it
+- **One-click `.bat` launchers** — `Spotrust.bat`, `Spotrust_Auto.bat` and `Uninstall.bat` (modelled on SpotX's launchers) fetch the latest `spotrust.exe` from the release, replace the local copy, make sure the pinned Spotify 1.2.63.394 build is installed (installing it when missing, or cleanly reinstalling it when a different build is present), and run it
 - **Safe failure** — a failed first patch rolls back: the backup is removed and `xpui.spa` is left untouched
 
 ## How it works
@@ -72,9 +72,6 @@ Spotify ships its UI as a ZIP archive (`xpui.spa`) containing `xpui.js`, `xpui.c
 4. Injects `spotrust/spotrust.js` and `spotrust/spotrust.css` into the archive and adds their `<link>`/`<script>` tags to `index.html`.
 5. Writes the archive atomically (temporary file + rename) and verifies the result.
 6. Applies the length-preserving binary patches to `Spotify.exe` in place (the original is saved once as `Spotify.exe.spotrust.bak`), then verifies archive and executable together.
-6. Applies the length-preserving binary patches to `Spotify.exe` in place (the original is saved once as `Spotify.exe.spotrust.bak`), then verifies archive and executable together.
-6. Applies the length-preserving binary patches to `Spotify.exe` in place (the original is saved once as `Spotify.exe.spotrust.bak`), then verifies archive and executable together.
-6. Applies the length-preserving binary patches to `Spotify.exe` in place (the original is saved once as `Spotify.exe.spotrust.bak`), then verifies archive and executable together.
 
 The injected `spotrust/spotrust.js` helper is what runs at runtime: it hides ad slots
 on `/`, removes premium upsell dialogs, and (with `--hide-podcasts`) hides podcast,
@@ -86,7 +83,7 @@ episode and audiobook shelves on the Home view.
 |-------|-----------------|
 | `free.fullscreen` | Makes Spotify treat `"free"` accounts as `"premium"` in the account-type check |
 | `free.emptyblock` | Stops the client from enabling the ad banner block (`adsEnabled`) |
-| `free.playlistsponsor` | Disables playlist sponsorship payloads |
+| `free.playlistsponsor` | Removes sponsored-playlist placements (`allSponsorships`) in `xpui-routes-playlist.js` and `playlist-leavebehinds.js` |
 | `VariousJs.banner_home` | Forces the premium state reducer to `true` (no home banner ad) |
 | `VariousJs.sentry` | Disables Sentry error reporting |
 | `VariousJs.disablelog` | Stops pending log messages from being sent |
@@ -100,63 +97,6 @@ episode and audiobook shelves on the Home view.
 | `VariousJs.product_state` | Overrides the product state to a premium configuration |
 | `others.ForcedExp` | Forced experiment values (remote config overrides) |
 | `xpui.css` additions | Hides subfeeds / carousel arrows and fixes the scrollbar offset |
-
-### Binary patches on `Spotify.exe`
-
-Audio ads are not only a UI concern: the executable itself carries the ad-slot
-descriptors that request them. Spotrust rewrites these in place, keeping the file size
-identical (only 13 bytes change on the 1.2.63.394 build) so the PE image stays valid:
-
-| Patch | What it changes |
-|-------|-----------------|
-| `others.binary.block_update` | Rewrites the updater endpoint `desktop-update/v2/update` to `desktop-update/v7/update`, so auto-update no longer pulls the split-layout build |
-| `others.binary.block_slots` | Rewrites the ad-slot descriptor `slots` (before `override_url` / `queued_ads`) to `slot}`, so the ad slot is never requested |
-| `others.binary.block_slots_2` | Same rewrite for the `slots...state` descriptor |
-| `others.binary.block_slots_3` | Rewrites the ad-fetch descriptor `?payload=` to `}payload=` |
-| `others.binary.block_gabo` | Redirects the ad telemetry endpoint `gabo-receiver-service` to `dodo-receiver-service` (all occurrences) |
-
-Every binary patch is checked the same way as the JS ones: if the pattern is absent
-in that executable it is reported as skipped, and if the target bytes are already
-there it is reported as already applied. A binary patch that would change the file
-size is rejected instead of writing a corrupt executable.
-
-### Binary patches on `Spotify.exe`
-
-Audio ads are not only a UI concern: the executable itself carries the ad-slot
-descriptors that request them. Spotrust rewrites these in place, keeping the file size
-identical (only 13 bytes change on the 1.2.63.394 build) so the PE image stays valid:
-
-| Patch | What it changes |
-|-------|-----------------|
-| `others.binary.block_update` | Rewrites the updater endpoint `desktop-update/v2/update` to `desktop-update/v7/update`, so auto-update no longer pulls the split-layout build |
-| `others.binary.block_slots` | Rewrites the ad-slot descriptor `slots` (before `override_url` / `queued_ads`) to `slot}`, so the ad slot is never requested |
-| `others.binary.block_slots_2` | Same rewrite for the `slots...state` descriptor |
-| `others.binary.block_slots_3` | Rewrites the ad-fetch descriptor `?payload=` to `}payload=` |
-| `others.binary.block_gabo` | Redirects the ad telemetry endpoint `gabo-receiver-service` to `dodo-receiver-service` (all occurrences) |
-
-Every binary patch is checked the same way as the JS ones: if the pattern is absent
-in that executable it is reported as skipped, and if the target bytes are already
-there it is reported as already applied. A binary patch that would change the file
-size is rejected instead of writing a corrupt executable.
-
-### Binary patches on `Spotify.exe`
-
-Audio ads are not only a UI concern: the executable itself carries the ad-slot
-descriptors that request them. Spotrust rewrites these in place, keeping the file size
-identical (only 13 bytes change on the 1.2.63.394 build) so the PE image stays valid:
-
-| Patch | What it changes |
-|-------|-----------------|
-| `others.binary.block_update` | Rewrites the updater endpoint `desktop-update/v2/update` to `desktop-update/v7/update`, so auto-update no longer pulls the split-layout build |
-| `others.binary.block_slots` | Rewrites the ad-slot descriptor `slots` (before `override_url` / `queued_ads`) to `slot}`, so the ad slot is never requested |
-| `others.binary.block_slots_2` | Same rewrite for the `slots...state` descriptor |
-| `others.binary.block_slots_3` | Rewrites the ad-fetch descriptor `?payload=` to `}payload=` |
-| `others.binary.block_gabo` | Redirects the ad telemetry endpoint `gabo-receiver-service` to `dodo-receiver-service` (all occurrences) |
-
-Every binary patch is checked the same way as the JS ones: if the pattern is absent
-in that executable it is reported as skipped, and if the target bytes are already
-there it is reported as already applied. A binary patch that would change the file
-size is rejected instead of writing a corrupt executable.
 
 ### Binary patches on `Spotify.exe`
 
@@ -202,7 +142,7 @@ checks that it runs, installs it to `%LOCALAPPDATA%\Programs\Spotrust`, and adds
 user `PATH` (open a new terminal afterwards). Installer options when run as a file:
 
 ```powershell
-.\install.ps1 -Version v0.1.4 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.5 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Manual download:** grab `spotrust.exe` (or the `.zip`) from the
@@ -215,20 +155,28 @@ Prefer a double-click over typing commands? Grab a `.bat` from the repo root (or
 
 | File | What it does |
 |------|--------------|
-| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), installs Spotify if it is missing, then runs `spotrust patch` (asks y/N). |
-| `Spotrust_Auto.bat` | Same, unattended: installs Spotify if missing, then runs `spotrust patch -y`. |
-| `Uninstall.bat` | Refreshes the binary the same way, then runs `spotrust restore --remove-backup` to bring the original `xpui.spa` back. |
+| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), makes sure Spotify 1.2.63.394 is installed, then runs `spotrust patch` (asks y/N). |
+| `Spotrust_Auto.bat` | Same, unattended: ensures Spotify 1.2.63.394 is installed, then runs `spotrust patch -y`. |
+| `Uninstall.bat` | Refreshes the binary the same way, then runs `spotrust restore --remove-backup` to bring the original `xpui.spa` and `Spotify.exe` back. |
 
 Each launcher always fetches `releases/latest/download/spotrust.exe`, so the local exe is updated automatically
 on every run. Flags live on the `set "PARAM=..."` line at the top of the file, for example
 `set "PARAM=--hide-podcasts --cache-limit 4000"`. The window stays open (`pause`) so you can read the result.
 
-`Spotrust.bat` and `Spotrust_Auto.bat` also cover a PC that does not have Spotify yet: when
-`%APPDATA%\Spotify\Apps\xpui.spa` is missing they download and silently install **Spotify 1.2.63.394** - the newest
-single-bundle build (`xpui.js`) the bundled patch definitions match - from the LoaderSpot/SpotX installer mirror
-(falling back to the official `SpotifySetup.exe`), wait for the client to appear, then continue with the patch.
-Nothing is downloaded when Spotify is already installed. The switch is the `set "GETSPOTIFY=1"` line at the top
-of the file; set it to `0` to turn the auto-install off.
+`Spotrust.bat` and `Spotrust_Auto.bat` also keep the Spotify client on the pinned build:
+
+- **Spotify missing** (`%APPDATA%\Spotify\Apps\xpui.spa` absent): they download and silently install **Spotify 1.2.63.394** - the newest
+  single-bundle build (`xpui.js`) the bundled patch definitions match - from the LoaderSpot/SpotX installer mirror
+  (falling back to the official `SpotifySetup.exe`), wait for the client to appear, then continue with the patch.
+- **A different Spotify build is installed** (for example the split-layout 1.3.x builds Spotrust cannot patch): the
+  launcher closes Spotify, moves `%APPDATA%\Spotify` aside to `%APPDATA%\Spotify.spotrust-old`, installs 1.2.63.394 and
+  copies your `Users` folder and `prefs` back, so your login survives. Mixing files from two builds is what makes a
+  patched Spotify crash, so the old folder is moved away instead of being overwritten in place.
+- **Spotify 1.2.63.394 is already installed**: nothing is downloaded; the launcher goes straight to patching.
+
+The switch is the `set "GETSPOTIFY=1"` line at the top of the file; set it to `0` to turn the auto-install off.
+The PowerShell body shared by the three launchers lives in `scripts/launcher.ps1`; `tools/make_bats.py` embeds it in
+each `.bat` as base64, so every launcher is still one standalone file.
 
 
 ### Container package (GitHub Packages)
@@ -237,10 +185,10 @@ The same release payload (`spotrust.exe`, `install.ps1`, both READMEs, `LICENSE`
 OCI package on GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.4 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.5 -o spotrust
 ```
 
-Tags: `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.4`, `latest` — package page:
+Tags: `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.5`, `latest` — package page:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source
@@ -359,7 +307,9 @@ src/
   sample.rs        synthetic xpui.spa fixture used by the tests
   helper/          helper runtime: spotrust.js, spotrust.css
 data/patches.json  patch definitions (source of truth for patterns)
+scripts/launcher.ps1  PowerShell body shared by the three .bat launchers
 tools/gen_patches.py  regenerates src/patches_data.rs from data/patches.json
+tools/make_bats.py    embeds scripts/launcher.ps1 into Spotrust.bat / Spotrust_Auto.bat / Uninstall.bat
 tests/cli.rs       end-to-end tests against the installed binary and a synthetic archive
 ```
 
@@ -368,9 +318,10 @@ The JavaScript patterns in `data/patches.json` come from
 re-implements the patcher itself in Rust and keeps the same patch semantics.
 Not affiliated with Spotify or SpotX.
 
-Tested against Spotify 1.2.63.394 on Windows (classic single-bundle build): 12 patch groups
-applied, 3 version-gated groups skipped, patched `xpui.js` parses with `node --check`,
-`verify` reports healthy. Builds that split the UI into chunks (`xpui-snapshot.js`, e.g.
+Tested against Spotify 1.2.63.394 on Windows (classic single-bundle build): 13 patch groups
+applied (including both sponsored-playlist patches on `xpui-routes-playlist.js` and
+`playlist-leavebehinds.js`), 3 version-gated groups skipped, patched `xpui.js` and the two
+playlist chunks parse with `node --check`, `verify` reports healthy. Builds that split the UI into chunks (`xpui-snapshot.js`, e.g.
 Spotify 1.2.64+/1.2.99/1.3.14) are not matched by the current patch definitions yet - which is
 why the launchers install the known-good 1.2.63.394 build.
 

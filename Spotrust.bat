@@ -12,9 +12,9 @@ setlocal
 ::   -y                 skip the confirmation prompt
 set "PARAM="
 set "CMD=patch"
-:: 1 = when the Spotify desktop client is missing, download and silently install it first.
-::     Installs the known-good Spotify 1.2.63.394 build (newest single-bundle xpui.js
-::     build the bundled patches match), then patches it. Skipped when Spotify is installed.
+:: 1 = make sure the known-good Spotify 1.2.63.394 client is installed first:
+::     installs it when missing, and cleanly reinstalls it (keeping login data)
+::     when a different Spotify build the patches do not match is installed.
 set "GETSPOTIFY=1"
 
 :: Always fetch the newest release binary and replace the installed copy.
@@ -24,7 +24,10 @@ set "EXE=%DIR%\spotrust.exe"
 
 echo.
 echo   Spotrust - fetching the latest release binary...
-"%SYSTEMROOT%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Force -Path $env:DIR | Out-Null; iwr -useb $env:URL -OutFile $env:EXE; Write-Host ('  installed: ' + (Join-Path $env:DIR 'spotrust.exe') + ' (' + (& $env:EXE --version) + ')'); $spa = Join-Path $env:APPDATA 'Spotify\Apps\xpui.spa'; if ($env:GETSPOTIFY -eq '1' -and -not (Test-Path -LiteralPath $spa)) { Write-Host '  Spotify desktop not found - downloading the installer...'; $setup = Join-Path $env:TEMP 'SpotifySetup.exe'; $ok = $false; foreach ($u in @('https://loadspot.amd64fox1.workers.dev/download/spotify_installer-1.2.63.394.g126b0d89-x64.exe', 'https://download.scdn.co/SpotifySetup.exe')) { try { iwr -useb -UserAgent 'Mozilla/5.0' -Uri $u -OutFile $setup; $ok = $true; break } catch { Write-Host ('  download failed: ' + $u) } }; if (-not $ok) { throw 'could not download the Spotify installer - check your connection and run this launcher again.' }; Start-Process -FilePath $setup -ArgumentList '/silent' | Out-Null; for ($i=0; $i -lt 150 -and -not (Test-Path -LiteralPath $spa); $i++) { Start-Sleep -Seconds 2 }; if (-not (Test-Path -LiteralPath $spa)) { throw 'Spotify installer finished but Apps\xpui.spa was not found - open Spotify once and run this launcher again.' }; Start-Sleep -Seconds 3; Write-Host '  Spotify installed.' }; $a = @($env:CMD); if ($env:PARAM) { $a += $env:PARAM.Split(' ') }; & $env:EXE @a"
+:: The PowerShell body is scripts/launcher.ps1, stored as base64 after the
+:: "#__SPOTRUST_PS1__" line at the end of this file. Edit scripts/launcher.ps1 and run
+:: "python tools/make_bats.py" to regenerate the .bat files.
+"%SYSTEMROOT%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "$m='#__SPOTRUST_PS1__'; $t=Get-Content -LiteralPath '%~f0' -Raw; $i=$t.LastIndexOf($m); $b=$t.Substring($i+$m.Length) -replace '\s',''; $s=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)); & ([ScriptBlock]::Create($s))"
 set "CODE=%ERRORLEVEL%"
 
 if not "%CODE%"=="0" (
@@ -34,3 +37,69 @@ if not "%CODE%"=="0" (
 echo.
 pause
 exit /b %CODE%
+
+#__SPOTRUST_PS1__
+IyBTcG90cnVzdCBsYXVuY2hlciAtIHNoYXJlZCBQb3dlclNoZWxsIGxvZ2ljIGJlaGluZCBTcG90cnVzdC5iYXQsIFNwb3RydXN0
+X0F1dG8uYmF0IGFuZCBVbmluc3RhbGwuYmF0LgojCiMgVGhlIC5iYXQgd3JhcHBlcnMgc2V0IHRoZXNlIGVudmlyb25tZW50IHZh
+cmlhYmxlcyBhbmQgdGhlbiBydW4gdGhpcyBzY3JpcHQ6CiMgICBVUkwgICAgICAgICAgcmVsZWFzZSBkb3dubG9hZCBVUkwgZm9y
+IHNwb3RydXN0LmV4ZQojICAgRElSIC8gRVhFICAgIGluc3RhbGwgZm9sZGVyIGFuZCBwYXRoIG9mIHNwb3RydXN0LmV4ZQojICAg
+Q01ELCBQQVJBTSAgIHN1YmNvbW1hbmQgYW5kIGZsYWdzIHBhc3NlZCB0byBzcG90cnVzdAojICAgR0VUU1BPVElGWSAgIDEgPSBt
+YWtlIHN1cmUgdGhlIHBpbm5lZCBTcG90aWZ5IGJ1aWxkIGlzIGluc3RhbGxlZCBiZWZvcmUgcGF0Y2hpbmcKIwojIFRoZSBsYXVu
+Y2hlcnMgYXJlIGdlbmVyYXRlZCBmcm9tIHRoaXMgZmlsZSBieSB0b29scy9tYWtlX2JhdHMucHkgKHRoZSBzY3JpcHQgaXMKIyBl
+bWJlZGRlZCBpbiBlYWNoIC5iYXQgYXMgYSBiYXNlNjQgLUVuY29kZWRDb21tYW5kLCBzbyB0aGUgLmJhdCBzdGF5cyBzdGFuZGFs
+b25lKS4KJEVycm9yQWN0aW9uUHJlZmVyZW5jZSA9ICdTdG9wJwpbTmV0LlNlcnZpY2VQb2ludE1hbmFnZXJdOjpTZWN1cml0eVBy
+b3RvY29sID0gW05ldC5TZXJ2aWNlUG9pbnRNYW5hZ2VyXTo6U2VjdXJpdHlQcm90b2NvbCAtYm9yIFtOZXQuU2VjdXJpdHlQcm90
+b2NvbFR5cGVdOjpUbHMxMgoKIyBOZXdlc3QgU3BvdGlmeSBidWlsZCB0aGUgYnVuZGxlZCBwYXRjaCBkZWZpbml0aW9ucyBtYXRj
+aCAoY2xhc3NpYyBzaW5nbGUtYnVuZGxlIFVJKS4KJFBJTk5FRCA9ICcxLjIuNjMuMzk0JwokSU5TVEFMTEVSX1VSTFMgPSBAKAog
+ICAgJ2h0dHBzOi8vbG9hZHNwb3QuYW1kNjRmb3gxLndvcmtlcnMuZGV2L2Rvd25sb2FkL3Nwb3RpZnlfaW5zdGFsbGVyLTEuMi42
+My4zOTQuZzEyNmIwZDg5LXg2NC5leGUnLAogICAgJ2h0dHBzOi8vZG93bmxvYWQuc2Nkbi5jby9TcG90aWZ5U2V0dXAuZXhlJwop
+Cgokc3BBcHAgPSBKb2luLVBhdGggJGVudjpBUFBEQVRBICdTcG90aWZ5Jwokc3BFeGUgPSBKb2luLVBhdGggJHNwQXBwICdTcG90
+aWZ5LmV4ZScKJHNwYSA9IEpvaW4tUGF0aCAkc3BBcHAgJ0FwcHNceHB1aS5zcGEnCiRvbGQgPSBKb2luLVBhdGggJGVudjpBUFBE
+QVRBICdTcG90aWZ5LnNwb3RydXN0LW9sZCcKCmZ1bmN0aW9uIEdldC1TcG90aWZ5VmVyc2lvbiB7CiAgICBpZiAoLW5vdCAoVGVz
+dC1QYXRoIC1MaXRlcmFsUGF0aCAkc3BFeGUpKSB7IHJldHVybiAnJyB9CiAgICB0cnkgeyByZXR1cm4gW3N0cmluZ10oR2V0LUl0
+ZW0gLUxpdGVyYWxQYXRoICRzcEV4ZSkuVmVyc2lvbkluZm8uUHJvZHVjdFZlcnNpb24gfSBjYXRjaCB7IHJldHVybiAnJyB9Cn0K
+CmZ1bmN0aW9uIFN0b3AtU3BvdGlmeSB7CiAgICBHZXQtUHJvY2VzcyAtTmFtZSAnU3BvdGlmeScgLUVycm9yQWN0aW9uIFNpbGVu
+dGx5Q29udGludWUgfCBTdG9wLVByb2Nlc3MgLUZvcmNlIC1FcnJvckFjdGlvbiBTaWxlbnRseUNvbnRpbnVlCiAgICBTdGFydC1T
+bGVlcCAtU2Vjb25kcyAyCn0KCmZ1bmN0aW9uIEluc3RhbGwtU3BvdGlmeSB7CiAgICBXcml0ZS1Ib3N0ICgnICBkb3dubG9hZGlu
+ZyB0aGUgU3BvdGlmeSAnICsgJFBJTk5FRCArICcgaW5zdGFsbGVyLi4uJykKICAgICRzZXR1cCA9IEpvaW4tUGF0aCAkZW52OlRF
+TVAgJ1Nwb3RpZnlTZXR1cC5leGUnCiAgICAkb2sgPSAkZmFsc2UKICAgIGZvcmVhY2ggKCR1IGluICRJTlNUQUxMRVJfVVJMUykg
+ewogICAgICAgIHRyeSB7CiAgICAgICAgICAgICMgVGhlIG1pcnJvciByZWplY3RzIHRoZSBkZWZhdWx0IFBvd2VyU2hlbGwgdXNl
+ciBhZ2VudDsgc2VuZCBhIGJyb3dzZXIgb25lLgogICAgICAgICAgICBJbnZva2UtV2ViUmVxdWVzdCAtVXNlQmFzaWNQYXJzaW5n
+IC1Vc2VyQWdlbnQgJ01vemlsbGEvNS4wJyAtVXJpICR1IC1PdXRGaWxlICRzZXR1cAogICAgICAgICAgICAkb2sgPSAkdHJ1ZQog
+ICAgICAgICAgICBicmVhawogICAgICAgIH0gY2F0Y2ggewogICAgICAgICAgICBXcml0ZS1Ib3N0ICgnICBkb3dubG9hZCBmYWls
+ZWQ6ICcgKyAkdSkKICAgICAgICB9CiAgICB9CiAgICBpZiAoLW5vdCAkb2spIHsKICAgICAgICB0aHJvdyAnY291bGQgbm90IGRv
+d25sb2FkIHRoZSBTcG90aWZ5IGluc3RhbGxlciAtIGNoZWNrIHlvdXIgY29ubmVjdGlvbiBhbmQgcnVuIHRoaXMgbGF1bmNoZXIg
+YWdhaW4uJwogICAgfQogICAgIyBTdGFydCB0aGUgaW5zdGFsbGVyIHdpdGhvdXQgLVdhaXQ6IGl0IGNhbiBvdXRsaXZlIGl0cyBj
+aGlsZCBwcm9jZXNzLCBhbmQgd2UgcG9sbCBmb3IgeHB1aS5zcGEgaW5zdGVhZC4KICAgIFN0YXJ0LVByb2Nlc3MgLUZpbGVQYXRo
+ICRzZXR1cCAtQXJndW1lbnRMaXN0ICcvc2lsZW50JyB8IE91dC1OdWxsCiAgICBmb3IgKCRpID0gMDsgJGkgLWx0IDE1MCAtYW5k
+IC1ub3QgKFRlc3QtUGF0aCAtTGl0ZXJhbFBhdGggJHNwYSk7ICRpKyspIHsgU3RhcnQtU2xlZXAgLVNlY29uZHMgMiB9CiAgICBp
+ZiAoLW5vdCAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAkc3BhKSkgewogICAgICAgIHRocm93ICdTcG90aWZ5IGluc3RhbGxlciBm
+aW5pc2hlZCBidXQgQXBwc1x4cHVpLnNwYSB3YXMgbm90IGZvdW5kIC0gb3BlbiBTcG90aWZ5IG9uY2UgYW5kIHJ1biB0aGlzIGxh
+dW5jaGVyIGFnYWluLicKICAgIH0KICAgIFN0YXJ0LVNsZWVwIC1TZWNvbmRzIDMKfQoKIyAxLiBBbHdheXMgZmV0Y2ggdGhlIG5l
+d2VzdCByZWxlYXNlIGJpbmFyeSBhbmQgcmVwbGFjZSB0aGUgaW5zdGFsbGVkIGNvcHkuCk5ldy1JdGVtIC1JdGVtVHlwZSBEaXJl
+Y3RvcnkgLUZvcmNlIC1QYXRoICRlbnY6RElSIHwgT3V0LU51bGwKSW52b2tlLVdlYlJlcXVlc3QgLVVzZUJhc2ljUGFyc2luZyAt
+VXJpICRlbnY6VVJMIC1PdXRGaWxlICRlbnY6RVhFCldyaXRlLUhvc3QgKCcgIHNwb3RydXN0OiAnICsgKEpvaW4tUGF0aCAkZW52
+OkRJUiAnc3BvdHJ1c3QuZXhlJykgKyAnICgnICsgKCYgJGVudjpFWEUgLS12ZXJzaW9uKSArICcpJykKCiMgMi4gU3BvdGlmeSBj
+bGllbnQ6IGluc3RhbGwgaXQgd2hlbiBtaXNzaW5nLCBvciByZXBsYWNlIGEgYnVpbGQgdGhlIHBhdGNoZXMgZG8gbm90IG1hdGNo
+LgppZiAoJGVudjpHRVRTUE9USUZZIC1lcSAnMScpIHsKICAgICR2ZXJzaW9uID0gR2V0LVNwb3RpZnlWZXJzaW9uCiAgICBpZiAo
+LW5vdCAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAkc3BhKSkgewogICAgICAgIFdyaXRlLUhvc3QgJyAgU3BvdGlmeSBkZXNrdG9w
+IG5vdCBmb3VuZCAtIGluc3RhbGxpbmcgaXQuLi4nCiAgICAgICAgSW5zdGFsbC1TcG90aWZ5CiAgICAgICAgV3JpdGUtSG9zdCAn
+ICBTcG90aWZ5IGluc3RhbGxlZC4nCiAgICB9IGVsc2VpZiAoJHZlcnNpb24gLW5lICRQSU5ORUQpIHsKICAgICAgICAkc2hvd24g
+PSBpZiAoJHZlcnNpb24pIHsgJHZlcnNpb24gfSBlbHNlIHsgJ3Vua25vd24gdmVyc2lvbicgfQogICAgICAgIFdyaXRlLUhvc3Qg
+KCcgIFNwb3RpZnkgJyArICRzaG93biArICcgaXMgaW5zdGFsbGVkLCBidXQgU3BvdHJ1c3QgcGF0Y2hlcyAnICsgJFBJTk5FRCAr
+ICcuJykKICAgICAgICBXcml0ZS1Ib3N0ICgnICBSZWluc3RhbGxpbmcgU3BvdGlmeSAnICsgJFBJTk5FRCArICcgY2xlYW5seSAo
+eW91ciBsb2dpbiBkYXRhIGlzIGtlcHQpLi4uJykKICAgICAgICBTdG9wLVNwb3RpZnkKICAgICAgICAjIE1vdmUgdGhlIG9sZCBj
+bGllbnQgYXNpZGUgaW5zdGVhZCBvZiBwYXRjaGluZyBvbiB0b3Agb2YgZmlsZXMgZnJvbSBhbm90aGVyIGJ1aWxkOgogICAgICAg
+ICMgbWl4aW5nIFNwb3RpZnkgMS4zLnggZmlsZXMgd2l0aCB0aGUgMS4yLjYzLjM5NCBiaW5hcnkgbWFrZXMgdGhlIGNsaWVudCBj
+cmFzaC4KICAgICAgICBpZiAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAkb2xkKSB7IFJlbW92ZS1JdGVtIC1MaXRlcmFsUGF0aCAk
+b2xkIC1SZWN1cnNlIC1Gb3JjZSAtRXJyb3JBY3Rpb24gU2lsZW50bHlDb250aW51ZSB9CiAgICAgICAgaWYgKFRlc3QtUGF0aCAt
+TGl0ZXJhbFBhdGggJHNwQXBwKSB7IE1vdmUtSXRlbSAtTGl0ZXJhbFBhdGggJHNwQXBwIC1EZXN0aW5hdGlvbiAkb2xkIH0KICAg
+ICAgICBJbnN0YWxsLVNwb3RpZnkKICAgICAgICBpZiAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAoSm9pbi1QYXRoICRvbGQgJ1Vz
+ZXJzJykpIHsKICAgICAgICAgICAgQ29weS1JdGVtIC1MaXRlcmFsUGF0aCAoSm9pbi1QYXRoICRvbGQgJ1VzZXJzJykgLURlc3Rp
+bmF0aW9uIChKb2luLVBhdGggJHNwQXBwICdVc2VycycpIC1SZWN1cnNlIC1Gb3JjZQogICAgICAgIH0KICAgICAgICBpZiAoVGVz
+dC1QYXRoIC1MaXRlcmFsUGF0aCAoSm9pbi1QYXRoICRvbGQgJ3ByZWZzJykpIHsKICAgICAgICAgICAgQ29weS1JdGVtIC1MaXRl
+cmFsUGF0aCAoSm9pbi1QYXRoICRvbGQgJ3ByZWZzJykgLURlc3RpbmF0aW9uIChKb2luLVBhdGggJHNwQXBwICdwcmVmcycpIC1G
+b3JjZQogICAgICAgIH0KICAgICAgICBXcml0ZS1Ib3N0ICgnICBTcG90aWZ5ICcgKyAkUElOTkVEICsgJyBpbnN0YWxsZWQgKGxv
+Z2luIGRhdGEga2VwdCkuJykKICAgIH0KfQoKIyAzLiBSdW4gc3BvdHJ1c3Qgd2l0aCB0aGUgY29uZmlndXJlZCBzdWJjb21tYW5k
+IGFuZCBmbGFncy4KJHNwb3RydXN0QXJncyA9IEAoJGVudjpDTUQpCmlmICgkZW52OlBBUkFNKSB7ICRzcG90cnVzdEFyZ3MgKz0g
+JGVudjpQQVJBTS5TcGxpdCgnICcpIH0KJiAkZW52OkVYRSBAc3BvdHJ1c3RBcmdzCmV4aXQgJExBU1RFWElUQ09ERQo=

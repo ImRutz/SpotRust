@@ -15,8 +15,6 @@ pub fn sample_js() -> String {
         r#"const a=e=>"free"===e?"x":"y",b=e=>"premium"===e;"#,
         // free.emptyblock
         r#"e=>{e.adsEnabled=!0},"#,
-        // free.playlistsponsor
-        r#"o.allSponsorships=1;"#,
         // VariousJs.banner_home
         r#"setPremium:(e,t)=>{e.isPremium=t.payload},setHptoHidden:(e,t)=>{e.isHptoHidden=t.payload};"#,
         // VariousJs.sentry
@@ -43,9 +41,15 @@ pub fn sample_js() -> String {
     lines.join("\n")
 }
 
-/// Synthetic `xpui-routes-playlist.js` with the collaboration patch target.
+/// Synthetic `xpui-routes-playlist.js` with the collaboration and
+/// sponsored-playlist patch targets.
 pub fn sample_playlist_js() -> &'static str {
-    r#"K.isOwnedBySelf&&x,canEditPrivacy:K.permissions?.canAdministratePermissions??!1,p:y("permissions.invite-collaborators"),q:!0;"#
+    r#"K.isOwnedBySelf&&x,canEditPrivacy:K.permissions?.canAdministratePermissions??!1,p:y("permissions.invite-collaborators"),q:!0;const a=t=>t.ads.sponsoredPlaylist.sponsoredPlaylist.get("allSponsorships");"#
+}
+
+/// Synthetic `playlist-leavebehinds.js` with the sponsored-playlist patch target.
+pub fn sample_leavebehinds_js() -> &'static str {
+    r#"const v=e=>e.ads.sponsoredPlaylist.sponsoredPlaylist.get("allSponsorships");"#
 }
 
 /// Synthetic `xpui.css` stylesheet.
@@ -65,6 +69,11 @@ pub fn sample_archive() -> SpaArchive {
     archive.insert(
         "xpui-routes-playlist.js",
         sample_playlist_js().as_bytes().to_vec(),
+        false,
+    );
+    archive.insert(
+        "playlist-leavebehinds.js",
+        sample_leavebehinds_js().as_bytes().to_vec(),
         false,
     );
     archive.insert("xpui.css", sample_css().as_bytes().to_vec(), false);

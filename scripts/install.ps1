@@ -15,10 +15,10 @@
 
     Run as a file to pass options:
 
-        .\install.ps1 -Version v0.1.4 -InstallDir "D:\Tools\Spotrust" -NoPath
+        .\install.ps1 -Version v0.1.5 -InstallDir "D:\Tools\Spotrust" -NoPath
 
 .PARAMETER Version
-    Release tag to install (for example v0.1.4). Default: latest.
+    Release tag to install (for example v0.1.5). Default: latest.
 
 .PARAMETER InstallDir
     Destination folder. Default: %LOCALAPPDATA%\Programs\Spotrust.
@@ -102,6 +102,6 @@ if (-not $NoPath) {
 Write-Host ""
 Write-Host "  Done. Open a new terminal and run:" -ForegroundColor Green
 Write-Host "    spotrust status     # check your Spotify install"
-Write-Host "    spotrust patch      # back up, patch and verify xpui.spa"
+Write-Host "    spotrust patch      # back up, patch and verify xpui.spa + Spotify.exe"
 Write-Host "    spotrust restore    # put the original xpui.spa back"
 Write-Host ""

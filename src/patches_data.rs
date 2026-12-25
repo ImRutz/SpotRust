@@ -7,7 +7,7 @@
 /// A single regex match/replace patch applied to a JavaScript entry of `xpui.spa`.
 pub struct JsPatch {
     pub name: &'static str,
-    /// `main` = xpui.js (or xpui-snapshot.js), `playlist` = xpui-routes-playlist.js
+    /// `main` = xpui.js (or xpui-snapshot.js), `playlist` = xpui-routes-playlist.js, `playlist-leavebehinds` = playlist-leavebehinds.js
     pub target: &'static str,
     pub pattern: &'static str,
     pub replacement: &'static str,
@@ -42,7 +42,15 @@ pub const JS_PATCHES: &[JsPatch] = &[
     },
     JsPatch {
         name: r#"free.playlistsponsor"#,
-        target: r#"main"#,
+        target: r#"playlist"#,
+        pattern: r#"allSponsorships"#,
+        replacement: r#""#,
+        required: false,
+        probe: &[r#"allSponsorships"#],
+    },
+    JsPatch {
+        name: r#"free.playlistsponsor.leavebehinds"#,
+        target: r#"playlist-leavebehinds"#,
         pattern: r#"allSponsorships"#,
         replacement: r#""#,
         required: false,

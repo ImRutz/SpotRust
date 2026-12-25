@@ -27,7 +27,10 @@ TARGET = ROOT / "src" / "patches_data.rs"
 JS_PATCHES = [
     ("free", "fullscreen", "free.fullscreen", "main", False, ['"premium"===']),
     ("free", "emptyblock", "free.emptyblock", "main", True, ["adsEnabled"]),
-    ("free", "playlistsponsor", "free.playlistsponsor", "main", False, ["allSponsorships"]),
+    # Sponsored-playlist placements live in the playlist route chunk and in the
+    # playlist leavebehinds chunk (not in xpui.js), so the patch targets both.
+    ("free", "playlistsponsor", "free.playlistsponsor", "playlist", False, ["allSponsorships"]),
+    ("free", "playlistsponsor", "free.playlistsponsor.leavebehinds", "playlist-leavebehinds", False, ["allSponsorships"]),
     ("VariousJs", "banner_home", "VariousJs.banner_home", "main", False, ["ADS_PREMIUM,isPremium:", ".isPremium="]),
     ("VariousJs", "sentry", "VariousJs.sentry", "main", False, ["864e5"]),
     ("VariousJs", "disablelog", "VariousJs.disablelog", "main", False, ["sp://logging/v3/"]),
@@ -76,7 +79,7 @@ def main() -> int:
         "/// A single regex match/replace patch applied to a JavaScript entry of `xpui.spa`.",
         "pub struct JsPatch {",
         "    pub name: &'static str,",
-        '    /// `main` = xpui.js (or xpui-snapshot.js), `playlist` = xpui-routes-playlist.js',
+        '    /// `main` = xpui.js (or xpui-snapshot.js), `playlist` = xpui-routes-playlist.js, `playlist-leavebehinds` = playlist-leavebehinds.js',
         "    pub target: &'static str,",
         "    pub pattern: &'static str,",
         "    pub replacement: &'static str,",

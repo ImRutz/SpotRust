@@ -73,7 +73,7 @@ Helper `spotrust/spotrust.js` yang disuntikkan itulah yang berjalan saat runtime
 |------|-----------------|
 | `free.fullscreen` | Membuat Spotify memperlakukan akun `"free"` sebagai `"premium"` pada pengecekan tipe akun |
 | `free.emptyblock` | Mencegah klien mengaktifkan blok banner iklan (`adsEnabled`) |
-| `free.playlistsponsor` | Menonaktifkan payload sponsorship playlist |
+| `free.playlistsponsor` | Menghapus penempatan playlist bersponsor (`allSponsorships`) di `xpui-routes-playlist.js` dan `playlist-leavebehinds.js` |
 | `VariousJs.banner_home` | Memaksa reducer premium state menjadi `true` (tanpa iklan banner beranda) |
 | `VariousJs.sentry` | Menonaktifkan pelaporan error Sentry |
 | `VariousJs.disablelog` | Menghentikan pengiriman pesan log yang tertunda |
@@ -130,7 +130,7 @@ menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi 
 sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.1.4 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.5 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
@@ -143,20 +143,28 @@ Lebih suka klik dua kali daripada mengetik perintah? Ambil file `.bat` dari root
 
 | File | Fungsinya |
 |------|-----------|
-| `Spotrust.bat` | Mengunduh `spotrust.exe` terbaru ke `%LOCALAPPDATA%\Programs\Spotrust` (mengganti salinan lama), memasang Spotify bila belum ada, lalu menjalankan `spotrust patch` (bertanya y/N). |
-| `Spotrust_Auto.bat` | Sama, tanpa interaksi: memasang Spotify bila belum ada, lalu menjalankan `spotrust patch -y`. |
-| `Uninstall.bat` | Menyegarkan binary dengan cara yang sama, lalu menjalankan `spotrust restore --remove-backup` untuk mengembalikan `xpui.spa` asli. |
+| `Spotrust.bat` | Mengunduh `spotrust.exe` terbaru ke `%LOCALAPPDATA%\Programs\Spotrust` (mengganti salinan lama), memastikan Spotify 1.2.63.394 terpasang, lalu menjalankan `spotrust patch` (bertanya y/N). |
+| `Spotrust_Auto.bat` | Sama, tanpa interaksi: memastikan Spotify 1.2.63.394 terpasang, lalu menjalankan `spotrust patch -y`. |
+| `Uninstall.bat` | Menyegarkan binary dengan cara yang sama, lalu menjalankan `spotrust restore --remove-backup` untuk mengembalikan `xpui.spa` dan `Spotify.exe` asli. |
 
 Setiap launcher selalu mengambil `releases/latest/download/spotrust.exe`, jadi exe lokal diperbarui otomatis
 setiap kali dijalankan. Flag diatur pada baris `set "PARAM=..."` di bagian atas file, misalnya
 `set "PARAM=--hide-podcasts --cache-limit 4000"`. Jendelanya tetap terbuka (`pause`) agar hasilnya bisa dibaca.
 
-`Spotrust.bat` dan `Spotrust_Auto.bat` juga menangani PC yang belum punya Spotify: bila
-`%APPDATA%\Spotify\Apps\xpui.spa` tidak ada, launcher mengunduh lalu memasang **Spotify 1.2.63.394** secara senyap -
-build single-bundle (`xpui.js`) terbaru yang cocok dengan definisi patch bawaan - dari mirror installer LoaderSpot/SpotX
-(fallback ke `SpotifySetup.exe` resmi), menunggu klien muncul, lalu melanjutkan patch.
-Jika Spotify sudah terpasang, tidak ada yang diunduh. Sakelarnya adalah baris `set "GETSPOTIFY=1"` di bagian atas
-file; ubah ke `0` untuk mematikan instal otomatis.
+`Spotrust.bat` dan `Spotrust_Auto.bat` juga menjaga klien Spotify tetap di build yang sudah terbukti:
+
+- **Spotify belum ada** (`%APPDATA%\Spotify\Apps\xpui.spa` tidak ditemukan): launcher mengunduh lalu memasang **Spotify 1.2.63.394** secara senyap -
+  build single-bundle (`xpui.js`) terbaru yang cocok dengan definisi patch bawaan - dari mirror installer LoaderSpot/SpotX
+  (fallback ke `SpotifySetup.exe` resmi), menunggu klien muncul, lalu melanjutkan patch.
+- **Versi Spotify yang terpasang berbeda** (misalnya build split-layout 1.3.x yang belum bisa di-patch Spotrust): launcher
+  menutup Spotify, memindahkan `%APPDATA%\Spotify` ke `%APPDATA%\Spotify.spotrust-old`, memasang 1.2.63.394, lalu menyalin
+  kembali folder `Users` dan file `prefs` Anda, jadi login tetap tersimpan. Mencampur file dari dua build itulah yang membuat
+  Spotify yang di-patch crash, karena itu folder lama dipindahkan, bukan ditimpa di tempat.
+- **Spotify 1.2.63.394 sudah terpasang**: tidak ada yang diunduh; launcher langsung menjalankan patch.
+
+Sakelarnya adalah baris `set "GETSPOTIFY=1"` di bagian atas file; ubah ke `0` untuk mematikan instal otomatis.
+Isi PowerShell yang dipakai bersama oleh ketiga launcher ada di `scripts/launcher.ps1`; `tools/make_bats.py` menanamkannya
+ke setiap `.bat` sebagai base64, jadi tiap launcher tetap satu file mandiri.
 
 
 ### Paket container (GitHub Packages)
@@ -165,10 +173,10 @@ Isi rilis yang sama (`spotrust.exe`, `install.ps1`, kedua README, `LICENSE`) jug
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.4 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.5 -o spotrust
 ```
 
-Tag: `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.4`, `latest` — halaman paket:
+Tag: `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.5`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
@@ -285,13 +293,15 @@ src/
   sample.rs        fixture xpui.spa sintetis untuk test
   helper/          runtime helper: spotrust.js, spotrust.css
 data/patches.json  definisi patch (sumber kebenaran untuk pola)
+scripts/launcher.ps1  isi PowerShell bersama untuk ketiga launcher .bat
 tools/gen_patches.py  me-generate ulang src/patches_data.rs dari data/patches.json
+tools/make_bats.py    menanamkan scripts/launcher.ps1 ke Spotrust.bat / Spotrust_Auto.bat / Uninstall.bat
 tests/cli.rs       test end-to-end terhadap binary terpasang dan arsip sintetis
 ```
 
 Pola JavaScript di `data/patches.json` berasal dari [SpotX-Official/SpotX](https://github.com/SpotX-Official/SpotX) (MIT); Spotrust mengimplementasikan ulang patcher-nya sendiri dalam Rust dan mempertahankan semantik patch yang sama. Tidak berafiliasi dengan Spotify atau SpotX.
 
-Diuji terhadap Spotify 1.2.63.394 di Windows (build single-bundle klasik): 12 grup patch diterapkan, 3 grup yang dibatasi versi dilewati, `xpui.js` ter-patch lolos parsing `node --check`, `verify` melaporkan sehat. Build yang memecah UI menjadi banyak chunk (`xpui-snapshot.js`, mis. Spotify 1.2.64+/1.2.99/1.3.14) belum dicocokkan oleh definisi patch saat ini - karena itu launcher memasang build 1.2.63.394 yang sudah terbukti.
+Diuji terhadap Spotify 1.2.63.394 di Windows (build single-bundle klasik): 13 grup patch diterapkan (termasuk kedua patch playlist bersponsor pada `xpui-routes-playlist.js` dan `playlist-leavebehinds.js`), 3 grup yang dibatasi versi dilewati, `xpui.js` beserta dua chunk playlist ter-patch lolos parsing `node --check`, `verify` melaporkan sehat. Build yang memecah UI menjadi banyak chunk (`xpui-snapshot.js`, mis. Spotify 1.2.64+/1.2.99/1.3.14) belum dicocokkan oleh definisi patch saat ini - karena itu launcher memasang build 1.2.63.394 yang sudah terbukti.
 
 ## Lisensi
 

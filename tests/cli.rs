@@ -293,6 +293,7 @@ fn library_patch_reports_applied_groups() {
         "free.fullscreen",
         "free.emptyblock",
         "free.playlistsponsor",
+        "free.playlistsponsor.leavebehinds",
         "VariousJs.banner_home",
         "VariousJs.sentry",
         "VariousJs.disablelog",

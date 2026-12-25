@@ -24,6 +24,7 @@ pub const HELPER_CSS_NAME: &str = "spotrust.css";
 const NPC_JS_ENTRIES: &[&str] = &["xpui.js", "xpui-snapshot.js"];
 const NPC_CSS_ENTRIES: &[&str] = &["xpui.css", "xpui-snapshot.css"];
 const PLAYLIST_JS_ENTRY: &str = "xpui-routes-playlist.js";
+const PLAYLIST_LEAVE_ENTRY: &str = "playlist-leavebehinds.js";
 
 const HELPER_JS_TEMPLATE: &str = include_str!("helper/spotrust.js");
 const HELPER_CSS_TEXT: &str = include_str!("helper/spotrust.css");
@@ -286,6 +287,7 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
         let entry_name = match patch.target {
             "main" => Some(js_entry.as_str()),
             "playlist" => Some(PLAYLIST_JS_ENTRY),
+            "playlist-leavebehinds" => Some(PLAYLIST_LEAVE_ENTRY),
             other => {
                 return Err(SpotrustError::Pool(format!(
                     "unknown patch target: {other}"
