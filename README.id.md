@@ -20,7 +20,7 @@ tanpa Node.js, tanpa dependensi runtime.
 </p>
 
 <p align="center">
-  <a href="../README.md">English</a> &nbsp;•&nbsp;
+  <a href="./README.md">English</a> &nbsp;•&nbsp;
   <b>Bahasa Indonesia</b>
 </p>
 
