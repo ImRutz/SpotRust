@@ -112,11 +112,26 @@ checks that it runs, installs it to `%LOCALAPPDATA%\Programs\Spotrust`, and adds
 user `PATH` (open a new terminal afterwards). Installer options when run as a file:
 
 ```powershell
-.\install.ps1 -Version v0.1.1 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.2 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Manual download:** grab `spotrust.exe` (or the `.zip`) from the
 [releases page](https://github.com/ImRutz/Spotrust/releases/latest) and put it anywhere on your `PATH`.
+
+### One-click `.bat` launchers (Windows)
+
+Prefer a double-click over typing commands? Grab a `.bat` from the repo root (or from the
+[latest release](https://github.com/ImRutz/Spotrust/releases/latest)) and run it - no PowerShell, no toolchain:
+
+| File | What it does |
+|------|--------------|
+| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), then runs `spotrust patch` (asks y/N). |
+| `Spotrust_Auto.bat` | Same, unattended: runs `spotrust patch -y`. |
+| `Uninstall.bat` | Refreshes the binary the same way, then runs `spotrust restore --remove-backup` to bring the original `xpui.spa` back. |
+
+Each launcher always fetches `releases/latest/download/spotrust.exe`, so the local exe is updated automatically
+on every run. Flags live on the `set "PARAM=..."` line at the top of the file, for example
+`set "PARAM=--hide-podcasts --cache-limit 4000"`. The window stays open (`pause`) so you can read the result.
 
 ### Container package (GitHub Packages)
 
@@ -124,10 +139,10 @@ The same release payload (`spotrust.exe`, `install.ps1`, both READMEs, `LICENSE`
 OCI package on GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.1 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.2 -o spotrust
 ```
 
-Tags: `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — package page:
+Tags: `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — package page:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source

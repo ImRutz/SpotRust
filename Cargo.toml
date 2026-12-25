@@ -1,6 +1,6 @@
 [package]
 name = "spotrust"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "SpotX-style ad-block patcher for the Spotify desktop client, written in Rust: patches xpui.spa, backs it up, restores it, and verifies the result"
 license = "MIT"

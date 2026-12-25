@@ -103,11 +103,26 @@ menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi 
 sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.1.1 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.2 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
 [halaman releases](https://github.com/ImRutz/Spotrust/releases/latest) dan letakkan di mana saja di `PATH`.
+
+### Launcher `.bat` sekali klik (Windows)
+
+Lebih suka klik dua kali daripada mengetik perintah? Ambil file `.bat` dari root repo (atau dari
+[rilis terbaru](https://github.com/ImRutz/Spotrust/releases/latest)) lalu jalankan - tanpa PowerShell, tanpa toolchain:
+
+| File | Fungsinya |
+|------|-----------|
+| `Spotrust.bat` | Mengunduh `spotrust.exe` terbaru ke `%LOCALAPPDATA%\Programs\Spotrust` (mengganti salinan lama), lalu menjalankan `spotrust patch` (bertanya y/N). |
+| `Spotrust_Auto.bat` | Sama, tanpa interaksi: menjalankan `spotrust patch -y`. |
+| `Uninstall.bat` | Menyegarkan binary dengan cara yang sama, lalu menjalankan `spotrust restore --remove-backup` untuk mengembalikan `xpui.spa` asli. |
+
+Setiap launcher selalu mengambil `releases/latest/download/spotrust.exe`, jadi exe lokal diperbarui otomatis
+setiap kali dijalankan. Flag diatur pada baris `set "PARAM=..."` di bagian atas file, misalnya
+`set "PARAM=--hide-podcasts --cache-limit 4000"`. Jendelanya tetap terbuka (`pause`) agar hasilnya bisa dibaca.
 
 ### Paket container (GitHub Packages)
 
@@ -115,10 +130,10 @@ Isi rilis yang sama (`spotrust.exe`, `install.ps1`, kedua README, `LICENSE`) jug
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.1 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.2 -o spotrust
 ```
 
-Tag: `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — halaman paket:
+Tag: `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
