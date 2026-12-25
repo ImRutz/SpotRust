@@ -18,6 +18,7 @@ Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambah
   <img src="https://img.shields.io/badge/tanpa-dependensi-2dd4bf" alt="Tanpa dependensi">
   <img src="https://img.shields.io/badge/lisensi-MIT-7dd3fc" alt="MIT">
   <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Rilis terbaru"></a>
+  <a href="https://github.com/ImRutz/Spotrust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
 </p>
 
 <p align="center">
@@ -107,6 +108,18 @@ sebagai file:
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
 [halaman releases](https://github.com/ImRutz/Spotrust/releases/latest) dan letakkan di mana saja di `PATH`.
+
+### Paket container (GitHub Packages)
+
+Isi rilis yang sama (`spotrust.exe`, `install.ps1`, kedua README, `LICENSE`) juga dipublikasikan sebagai paket
+OCI publik di GitHub Container Registry:
+
+```powershell
+oras pull ghcr.io/imrutz/spotrust:0.1.0 -o spotrust
+```
+
+Tag: `0.1.0`, `v0.1.0`, `latest` — halaman paket:
+[ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
 

@@ -22,6 +22,7 @@ dependencies.
   <img src="https://img.shields.io/badge/dependencies-zero-2dd4bf" alt="Zero dependencies">
   <img src="https://img.shields.io/badge/license-MIT-7dd3fc" alt="MIT">
   <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Latest release"></a>
+  <a href="https://github.com/ImRutz/Spotrust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
 </p>
 
 <p align="center">
@@ -116,6 +117,18 @@ user `PATH` (open a new terminal afterwards). Installer options when run as a fi
 
 **Manual download:** grab `spotrust.exe` (or the `.zip`) from the
 [releases page](https://github.com/ImRutz/Spotrust/releases/latest) and put it anywhere on your `PATH`.
+
+### Container package (GitHub Packages)
+
+The same release payload (`spotrust.exe`, `install.ps1`, both READMEs, `LICENSE`) is also published as a public
+OCI package on GitHub Container Registry:
+
+```powershell
+oras pull ghcr.io/imrutz/spotrust:0.1.0 -o spotrust
+```
+
+Tags: `0.1.0`, `v0.1.0`, `latest` — package page:
+[ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source
 
