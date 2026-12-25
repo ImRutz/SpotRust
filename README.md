@@ -2,6 +2,10 @@
   <img src="./assets/banner.svg" alt="Spotrust — a Rust-powered Spotify desktop patcher" width="900">
 </p>
 
+<p align="center">
+  <b>English</b> &nbsp;|&nbsp; <a href="./README.id.md">Bahasa Indonesia</a>
+</p>
+
 # Spotrust
 
 **SpotX-style ad-block patcher for the Spotify desktop client — written in Rust.**
