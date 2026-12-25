@@ -40,14 +40,15 @@ Spotrust juga dirancang untuk berdampingan dengan **SpotX**: pada klien yang sud
 
 ## Fitur
 
-- **Spotify bebas iklan** — iklan banner, iklan beranda, dan banner iklan audio di-patch agar hilang
+- **Spotify bebas iklan** — iklan banner, iklan beranda, dan slot iklan audio di-patch agar hilang (rewrite JS/CSS plus patch binary native pada `Spotify.exe`)
+- **Patch binary native** — 5 patch in-place berukuran tetap pada `Spotify.exe` menonaktifkan deskriptor slot iklan, endpoint telemetri iklan, dan auto-updater (backup: `Spotify.exe.spotrust.bak`)
 - **Status mirip premium** — override product state membuka perilaku katalog premium
 - **UI upgrade disembunyikan** — tombol dan entri menu "Upgrade to Premium" menghilang
 - **Tanpa telemetri / logging** — pelaporan Sentry dan endpoint logging dinetralkan
 - **Pembersihan beranda (opsional)** — `--hide-podcasts` menyembunyikan rak podcast, episode, dan audiobook di Beranda
 - **Override cache** — `--cache-limit <MB>` menaikkan batas cache penyimpanan offline Spotify (500–20000 MB)
-- **Backup & restore satu perintah** — `xpui.spa.spotrust.bak` identik byte-per-byte dengan file asli
-- **Verifikasi & status** — memeriksa integritas arsip, marker, file helper, dan tautan `index.html` setelah patching
+- **Backup & restore satu perintah** — `xpui.spa.spotrust.bak` dan `Spotify.exe.spotrust.bak` identik byte-per-byte dengan file aslinya
+- **Verifikasi & status** — memeriksa integritas arsip, marker, file helper, tautan `index.html`, dan patch binary `Spotify.exe` setelah patching
 - **Idempoten** — menjalankan `patch` lagi akan memulihkan backup terlebih dahulu lalu menerapkan ulang patch dengan bersih
 - **Ramah SpotX** — mendeteksi klien yang ter-patch SpotX, memakai `Apps\xpui.bak` bersih milik SpotX sebagai basis, dan melewati patch yang sudah terpasang alih-alih menduplikasinya
 - **Launcher `.bat` sekali klik** — `Spotrust.bat`, `Spotrust_Auto.bat`, dan `Uninstall.bat` (meniru launcher SpotX) mengambil `spotrust.exe` terbaru dari rilis, mengganti salinan lokal, memasang Spotify dulu bila belum ada, lalu menjalankannya
@@ -62,6 +63,7 @@ Spotify mengirim UI-nya sebagai arsip ZIP (`xpui.spa`) yang berisi `xpui.js`, `x
 3. Menerapkan patch regex ke file `xpui.js` / `xpui.css` yang sudah didekompresi (pola tertanam dari `data/patches.json` saat build).
 4. Menyuntikkan `spotrust/spotrust.js` dan `spotrust/spotrust.css` ke dalam arsip dan menambahkan tag `<link>`/`<script>`-nya ke `index.html`.
 5. Menulis arsip secara atomik (file sementara + rename) lalu memverifikasi hasilnya.
+6. Menerapkan patch binary berukuran tetap pada `Spotify.exe` di tempat (file asli disimpan sekali sebagai `Spotify.exe.spotrust.bak`), lalu memverifikasi arsip dan executable sekaligus.
 
 Helper `spotrust/spotrust.js` yang disuntikkan itulah yang berjalan saat runtime: ia menyembunyikan slot iklan di `/`, menghapus dialog upsell premium, dan (dengan `--hide-podcasts`) menyembunyikan rak podcast, episode, dan audiobook di tampilan Beranda.
 
@@ -86,6 +88,25 @@ Helper `spotrust/spotrust.js` yang disuntikkan itulah yang berjalan saat runtime
 | `others.ForcedExp` | Nilai eksperimen paksa (override remote config) |
 | `xpui.css` additions | Menyembunyikan subfeed / panah carousel dan memperbaiki offset scrollbar |
 
+### Patch binary pada `Spotify.exe`
+
+Iklan audio bukan sekadar urusan UI: executable-nya sendiri membawa deskriptor slot
+iklan yang memintanya. Spotrust menulis ulang bagian itu di tempat dengan ukuran file
+tetap sama (hanya 13 byte yang berubah pada build 1.2.63.394) sehingga image PE tetap valid:
+
+| Patch | Apa yang diubah |
+|-------|-----------------|
+| `others.binary.block_update` | Mengubah endpoint updater `desktop-update/v2/update` menjadi `desktop-update/v7/update`, sehingga auto-update tidak lagi menarik build split-layout |
+| `others.binary.block_slots` | Mengubah deskriptor slot iklan `slots` (sebelum `override_url` / `queued_ads`) menjadi `slot}`, sehingga slot iklan tidak pernah diminta |
+| `others.binary.block_slots_2` | Perubahan yang sama untuk deskriptor `slots...state` |
+| `others.binary.block_slots_3` | Mengubah deskriptor ad-fetch `?payload=` menjadi `}payload=` |
+| `others.binary.block_gabo` | Mengarahkan endpoint telemetri iklan `gabo-receiver-service` ke `dodo-receiver-service` (semua kemunculan) |
+
+Setiap patch binary diperiksa dengan cara yang sama seperti patch JS: bila polanya tidak
+ada di executable tersebut ia dilaporkan dilewati, dan bila byte targetnya sudah ada ia
+dilaporkan sudah diterapkan. Patch binary yang akan mengubah ukuran file ditolak alih-alih
+menulis executable yang rusak.
+
 Patch **dibatasi versi berdasarkan konten, bukan berdasarkan nomor versi**: setiap patch lebih dulu mencari substring literal di bundle dan dilewati (serta dilaporkan sebagai skipped) bila build tersebut tidak memuatnya, sehingga versi Spotify yang lebih baru atau lebih lama tetap berfungsi selama kode di sekitar target masih cocok.
 
 ## Kebutuhan
@@ -109,7 +130,7 @@ menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi 
 sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.1.3 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.4 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
@@ -144,10 +165,10 @@ Isi rilis yang sama (`spotrust.exe`, `install.ps1`, kedua README, `LICENSE`) jug
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.3 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.4 -o spotrust
 ```
 
-Tag: `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — halaman paket:
+Tag: `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.4`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
@@ -221,15 +242,15 @@ Spotify yang sedang berjalan ditutup sebelum patching agar arsip tidak terkunci;
 ### Restore
 
 ```powershell
-spotrust restore                 # kembalikan xpui.spa asli (backup tetap disimpan)
+spotrust restore                 # kembalikan xpui.spa dan Spotify.exe asli (backup tetap disimpan)
 spotrust restore --remove-backup # sekaligus hapus backup setelahnya
 ```
 
 ### Inspeksi
 
 ```powershell
-spotrust status   # ter-patch / belum, ukuran backup, status helper
-spotrust verify   # arsip terbaca, marker, file helper, tautan index.html, aturan css
+spotrust status   # ter-patch / belum, ukuran backup, status helper, status patch exe
+spotrust verify   # arsip terbaca, marker, file helper, tautan index.html, aturan css, patch exe
 spotrust path     # cetak direktori Spotify yang terdeteksi
 ```
 
@@ -237,16 +258,16 @@ Kode keluar: `0` sukses, `1` error runtime (Spotify tidak ditemukan, patch gagal
 
 ## Keamanan
 
-- Backup dibuat sekali dari `xpui.spa` murni dan tidak pernah ditimpa selama masih ada; `patch` selalu memulihkannya sebelum menerapkan patch lagi.
+- Backup dibuat sekali dari `xpui.spa` (dan `Spotify.exe`) murni dan tidak pernah ditimpa selama masih ada; `patch` selalu memulihkannya sebelum menerapkan patch lagi.
 - `restore` mengembalikan byte asli persis seperti semula (diverifikasi oleh test).
 - Jika Spotify update dan mengganti `xpui.spa`, `status` menampilkan `not patched (backup ready)` — jalankan `spotrust patch` lagi setelah update.
-- Tidak ada apa pun di luar direktori `Apps` Spotify yang disentuh. Tanpa pengaturan, panggilan jaringan, atau proses latar belakang.
+- Hanya `Apps\xpui.spa` dan `Spotify.exe` yang diubah; backup-nya ada tepat di sebelahnya (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`). Tanpa pengaturan, panggilan jaringan, atau proses latar belakang.
 - Sudah ter-patch dengan [SpotX](https://github.com/SpotX-Official/SpotX)? SpotX menyimpan klien asli yang belum tersentuh sebagai `Apps\xpui.bak`. Jika `spotrust status` melihat `xpui.spa` ter-patch SpotX di samping `xpui.bak` yang bersih, `spotrust patch` memakai arsip asli itu sebagai basis (dan mencadangkannya sebagai `xpui.spa.spotrust.bak`) alih-alih menumpuk di atas hasil edit SpotX, sehingga hasilnya patch Spotrust yang bersih. Tanpa `xpui.bak` yang bersih, Spotrust kembali menambal di atasnya dan melaporkan patch yang sudah ada tanpa menduplikasinya.
 
 ## Pengembangan
 
 ```powershell
-cargo test                               # 16 test (5 unit + 11 integrasi CLI)
+cargo test                               # 19 test (7 unit + 12 integrasi CLI)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

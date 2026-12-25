@@ -15,9 +15,10 @@ USAGE:
     spotrust [--path <Spotify dir>] <command> [options]
 
 COMMANDS:
-    patch       Patch Spotify: backs up xpui.spa, applies ad-block patches,
-                injects the Spotrust helper, then verifies the archive
-    restore     Restore the original xpui.spa from the backup
+    patch       Patch Spotify: backs up xpui.spa and Spotify.exe, applies the
+                ad-block patches and binary patches (ad slots, ad telemetry,
+                auto-updater), injects the Spotrust helper, then verifies
+    restore     Restore the original xpui.spa and Spotify.exe from the backups
     status      Show patch state, backup info and archive entries
     verify      Check that a patched archive is well-formed
     path        Print the Spotify directory that would be used
@@ -220,6 +221,31 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
     for item in &report.injected {
         println!("  injected {item}");
     }
+    if let Some(exe) = &outcome.exe {
+        println!();
+        println!(
+            "  binary patches on Spotify.exe: {}/{}:",
+            exe.applied_total(),
+            spotrust::patches_data::BINARY_PATCHES.len()
+        );
+        for (name, count) in &exe.applied {
+            println!("    + {name:<34} {count}x");
+        }
+        for name in &exe.already_applied {
+            println!("    + {name:<34} already applied");
+        }
+        for name in &exe.skipped {
+            println!("    - {name:<34} pattern absent in this exe");
+        }
+        if exe.backup_created {
+            ok_line("backup saved: Spotify.exe.spotrust.bak");
+        } else {
+            ok_line("backup present: Spotify.exe.spotrust.bak");
+        }
+    } else {
+        println!();
+        println!("  binary patches on Spotify.exe: skipped (Spotify.exe not found)");
+    }
     let opt = make_options(cli);
     println!(
         "  options: hide_podcasts={} hide_upgrade={} cache_limit={} MB",
@@ -265,15 +291,19 @@ fn cmd_patch(cli: &Cli) -> Result<i32> {
     let report = verify(&paths)?;
     println!();
     if report.is_ok() {
-        ok_line("verified: archive readable, marker, helper files and index.html links present");
+        ok_line(
+            "verified: archive readable, marker, helper files, index.html links and Spotify.exe binary patches present",
+        );
     } else {
         println!(
-            "  [!!] verification found problems: js_marker={} helper_js={} helper_css={} index_links={} css_rules={}",
+            "  [!!] verification found problems: js_marker={} helper_js={} helper_css={} index_links={} css_rules={} exe_patches={}/{}",
             report.marker_in_js,
             report.helper_js,
             report.helper_css,
             report.index_links_helper,
-            report.css_has_rules
+            report.css_has_rules,
+            report.exe_applied,
+            report.exe_total
         );
     }
     println!();
@@ -310,6 +340,9 @@ fn cmd_restore(cli: &Cli) -> Result<i32> {
         println!("Backup removed.");
     }
     println!("Restored {}", paths.spa().display());
+    if paths.exe().is_file() {
+        println!("Restored {}", paths.exe().display());
+    }
     println!("Start Spotify to use the original client.");
     Ok(0)
 }
@@ -366,6 +399,38 @@ fn print_status(st: &Status) {
             "not injected"
         }
     );
+    if st.exe_found {
+        let exe_state = if st.exe_applied == st.exe_total {
+            format!("patched ({}/{})", st.exe_applied, st.exe_total)
+        } else if st.exe_applied > 0 {
+            format!(
+                "partially patched ({}/{}, {} pending)",
+                st.exe_applied, st.exe_total, st.exe_pending
+            )
+        } else if st.exe_pending > 0 {
+            format!(
+                "not patched (0/{}, {} pending)",
+                st.exe_total, st.exe_pending
+            )
+        } else {
+            format!("not patched (0/{} - patterns absent)", st.exe_total)
+        };
+        println!("  exe       : Spotify.exe {exe_state}");
+        println!(
+            "  exe backup: {}",
+            if st.exe_backup_size > 0 {
+                format!(
+                    "{} ({})",
+                    human_size(st.exe_backup_size),
+                    st.paths.backup_exe().display()
+                )
+            } else {
+                "none".to_string()
+            }
+        );
+    } else {
+        println!("  exe       : Spotify.exe not found");
+    }
 }
 
 fn cmd_status(cli: &Cli) -> Result<i32> {
@@ -390,6 +455,16 @@ fn print_verify(v: &VerifyReport) {
     println!("  helper css       : {}", mark(v.helper_css));
     println!("  index.html links : {}", mark(v.index_links_helper));
     println!("  css rules        : {}", mark(v.css_has_rules));
+    if v.exe_found {
+        println!(
+            "  exe patches      : {} ({}/{})",
+            mark(v.exe_applied == v.exe_total),
+            v.exe_applied,
+            v.exe_total
+        );
+    } else {
+        println!("  exe patches      : n/a (Spotify.exe not found)");
+    }
     if v.spotx_patched {
         println!("  spotx patch      : detected");
     }

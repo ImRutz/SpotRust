@@ -141,6 +141,48 @@ pub const CSS_ADDS: &[CssAdd] = &[
     },
 ];
 
+/// A single regex match/replace patch applied to the raw `Spotify.exe` bytes.
+pub struct BinaryPatch {
+    pub name: &'static str,
+    /// Regex that matches once the patch has been applied.
+    pub add: &'static str,
+    pub pattern: &'static str,
+    pub replacement: &'static str,
+}
+
+pub const BINARY_PATCHES: &[BinaryPatch] = &[
+    BinaryPatch {
+        name: r#"others.binary.block_update"#,
+        add: r#"desktop-update/.7/update"#,
+        pattern: r#"(?<=desktop-update/.)2(/update)"#,
+        replacement: r#"7/update"#,
+    },
+    BinaryPatch {
+        name: r#"others.binary.block_slots"#,
+        add: r#"slot}(?=.{3,8}(override_url|queued_ads))"#,
+        pattern: r#"slots(?=.{3,8}(override_url|queued_ads))"#,
+        replacement: r#"slot}"#,
+    },
+    BinaryPatch {
+        name: r#"others.binary.block_slots_2"#,
+        add: r#"slot}(?=.{25,35}state)"#,
+        pattern: r#"slots(?=.{25,35}state)"#,
+        replacement: r#"slot}"#,
+    },
+    BinaryPatch {
+        name: r#"others.binary.block_slots_3"#,
+        add: r#"}payload="#,
+        pattern: r#"\?(?=payload=)"#,
+        replacement: r#"}"#,
+    },
+    BinaryPatch {
+        name: r#"others.binary.block_gabo"#,
+        add: r#"dodo(?=.receiver-service)"#,
+        pattern: r#"gabo(?=.receiver-service)"#,
+        replacement: r#"dodo"#,
+    },
+];
+
 /// Experiment feature flags passed to `enable` in the ForcedExp patch.
 pub const ENABLE_EXPERIMENTS: &[&str] = &[
     r#"enableHomeViaGraphQLV2"#,

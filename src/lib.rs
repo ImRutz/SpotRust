@@ -1,4 +1,4 @@
-//! Spotrust — a SpotX-style ad-block patcher for the Spotify desktop client.
+﻿//! Spotrust — a SpotX-style ad-block patcher for the Spotify desktop client.
 //!
 //! Spotrust patches `%APPDATA%\Spotify\Apps\xpui.spa` in place:
 //!
@@ -8,12 +8,17 @@
 //! * stylesheet additions that hide ad-like subfeeds and fix the scrollbar;
 //! * a small helper script and stylesheet (`spotrust/spotrust.js` and
 //!   `spotrust/spotrust.css`) linked from `index.html` that hides leftover ad
-//!   slots, upgrade buttons and (optionally) podcast shelves at runtime.
+//!   slots, upgrade buttons and (optionally) podcast shelves at runtime;
+//! * binary patches on `Spotify.exe` that disable the ad-slot descriptors, the
+//!   ad telemetry endpoint and the auto-updater (the pieces that actually stop
+//!   audio ads from being requested).
 //!
-//! The original archive is kept as `Apps/xpui.spa.spotrust.bak` so `restore`
-//! can bring Spotify back to stock.
+//! The original archive is kept as `Apps/xpui.spa.spotrust.bak` and the
+//! original executable as `Spotify.exe.spotrust.bak` so `restore` can bring
+//! Spotify back to stock.
 
 pub mod backup;
+pub mod binpatch;
 pub mod error;
 pub mod patch;
 pub mod patches_data;
@@ -27,6 +32,7 @@ pub use patch::{Options, PatchReport};
 pub use paths::SpotifyPaths;
 
 use backup::{BackupState, backup_state, create_backup, remove_backup, restore_backup};
+use binpatch::BinaryReport;
 use zipfile::SpaArchive;
 
 /// Result of a successful `spotrust patch` run.
@@ -42,6 +48,9 @@ pub struct PatchOutcome {
     /// `xpui.spa` carried a SpotX patch when the run started.
     pub spotx_detected: bool,
     pub report: PatchReport,
+    /// Result of the `Spotify.exe` binary patch step (`None` when the exe is
+    /// missing next to `Apps\`).
+    pub exe: Option<BinaryReport>,
 }
 
 /// Snapshot of the install state, as shown by `spotrust status`.
@@ -59,6 +68,16 @@ pub struct Status {
     pub spotx_patched: bool,
     /// SpotX's original archive (`Apps/xpui.bak`) exists next to `xpui.spa`.
     pub spotx_backup: bool,
+    /// `Spotify.exe` exists in the install directory.
+    pub exe_found: bool,
+    /// Binary patches already applied to `Spotify.exe`.
+    pub exe_applied: usize,
+    /// Binary patches that still match the stock executable (pending).
+    pub exe_pending: usize,
+    /// Total number of binary patch definitions.
+    pub exe_total: usize,
+    /// Size of `Spotify.exe.spotrust.bak`, or 0 when absent.
+    pub exe_backup_size: u64,
 }
 
 /// Integrity report from `spotrust verify`.
@@ -75,6 +94,12 @@ pub struct VerifyReport {
     pub spotx_patched: bool,
     pub js_bytes: usize,
     pub css_bytes: usize,
+    /// `Spotify.exe` exists in the install directory.
+    pub exe_found: bool,
+    /// Binary patches already applied to `Spotify.exe`.
+    pub exe_applied: usize,
+    /// Total number of binary patch definitions.
+    pub exe_total: usize,
 }
 
 impl VerifyReport {
@@ -84,6 +109,7 @@ impl VerifyReport {
             && self.helper_css
             && self.index_links_helper
             && self.css_has_rules
+            && (!self.exe_found || self.exe_applied == self.exe_total)
     }
 }
 
@@ -152,21 +178,25 @@ where
     }
 
     let source_path = base_archive.unwrap_or_else(|| paths.spa());
-    let result = (|| -> Result<PatchReport> {
+    let result = (|| -> Result<(PatchReport, Option<BinaryReport>)> {
         let mut archive = SpaArchive::read(&source_path)?;
         let report = patch::patch_archive(&mut archive, opt)?;
         before_write(paths)?;
         archive.save(&paths.spa())?;
-        Ok(report)
+        // Native binary patches last: they need Spotify.exe closed too, and
+        // the archive is already valid if this step fails.
+        let exe = binpatch::apply(paths)?;
+        Ok((report, exe))
     })();
 
     match result {
-        Ok(report) => Ok(PatchOutcome {
+        Ok((report, exe)) => Ok(PatchOutcome {
             restored_first,
             backup_created,
             used_spotx_backup,
             spotx_detected,
             report,
+            exe,
         }),
         Err(e) => {
             // Roll back a backup we created in this run so the install is not
@@ -182,19 +212,30 @@ where
     }
 }
 
-/// Restores `xpui.spa` from the backup. Returns `false` when there was no
-/// backup to restore from.
+/// Restores `xpui.spa` and `Spotify.exe` from their backups. Returns `false`
+/// when there was nothing to restore.
 pub fn restore(paths: &SpotifyPaths) -> Result<bool> {
-    if !paths.backup_spa().is_file() {
-        return Ok(false);
+    let mut restored = false;
+    if paths.backup_spa().is_file() {
+        restore_backup(paths)?;
+        restored = true;
     }
-    restore_backup(paths)?;
-    Ok(true)
+    if binpatch::restore(paths)? {
+        restored = true;
+    }
+    Ok(restored)
 }
 
-/// Removes the backup file (keeps the patched `xpui.spa`).
+/// Removes both backup files (keeps the patched client).
 pub fn discard_backup(paths: &SpotifyPaths) -> Result<bool> {
-    remove_backup(paths)
+    let spa = remove_backup(paths)?;
+    let mut exe = false;
+    let backup_exe = paths.backup_exe();
+    if backup_exe.is_file() {
+        std::fs::remove_file(&backup_exe).map_err(|e| SpotrustError::io(&backup_exe, e))?;
+        exe = true;
+    }
+    Ok(spa || exe)
 }
 
 /// Reads the current state of the installation.
@@ -208,6 +249,7 @@ pub fn status(paths: &SpotifyPaths) -> Result<Status> {
         .and_then(|name| archive.get(name))
         .map(|entry| entry.data.len())
         .unwrap_or(0);
+    let (exe_applied, exe_pending) = binpatch::state(paths)?;
     Ok(Status {
         state,
         spa_size: backup::file_size(&paths.spa()),
@@ -219,6 +261,11 @@ pub fn status(paths: &SpotifyPaths) -> Result<Status> {
         js_entry,
         js_bytes,
         paths: paths.clone(),
+        exe_found: paths.exe().is_file(),
+        exe_applied,
+        exe_pending,
+        exe_total: crate::patches_data::BINARY_PATCHES.len(),
+        exe_backup_size: binpatch::backup_size(paths),
     })
 }
 
@@ -256,6 +303,7 @@ pub fn verify(paths: &SpotifyPaths) -> Result<VerifyReport> {
             .get(&format!("{}/{}", patch::HELPER_DIR, name))
             .is_some()
     };
+    let (exe_applied, _) = binpatch::state(paths)?;
     Ok(VerifyReport {
         spa_size: backup::file_size(&paths.spa()),
         entries: archive.entries.len(),
@@ -275,5 +323,8 @@ pub fn verify(paths: &SpotifyPaths) -> Result<VerifyReport> {
         spotx_patched: patch::spotx_patched(&archive),
         js_bytes: js.len(),
         css_bytes: css.len(),
+        exe_found: paths.exe().is_file(),
+        exe_applied,
+        exe_total: crate::patches_data::BINARY_PATCHES.len(),
     })
 }

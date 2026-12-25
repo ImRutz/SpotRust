@@ -526,3 +526,77 @@ fn failed_first_patch_leaves_no_backup_and_original_archive() {
 
     let _ = fs::remove_dir_all(&spotify);
 }
+
+fn fake_exe_bytes() -> Vec<u8> {
+    let mut v = Vec::new();
+    v.extend_from_slice(b"MZ\x90\x00");
+    v.extend_from_slice(b"https://spclient.wg.spotify.com/desktop-update/v2/update\0");
+    v.extend_from_slice(b"header\0\0\0slots\0\0\0\0override_url\0");
+    v.extend_from_slice(b"preview\0\0\0slots");
+    v.extend_from_slice(&[b'.'; 30]);
+    v.extend_from_slice(b"state\0");
+    v.extend_from_slice(b"ad_fetch_error\0\0?payload=\0");
+    v.extend_from_slice(b"gabo-receiver-service/public/v3/events/\0");
+    v.push(0xFF);
+    v.extend_from_slice(b"tail");
+    v
+}
+
+#[test]
+fn binary_patches_spotify_exe_and_restores_it() {
+    let (spotify, _spa) = sample_install("binpatch");
+    let exe_path = spotify.join("Spotify.exe");
+    let original_exe = fake_exe_bytes();
+    fs::write(&exe_path, &original_exe).unwrap();
+    let p = spotify.to_string_lossy().to_string();
+
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("others.binary.block_update"), "{text}");
+    assert!(text.contains("others.binary.block_gabo"), "{text}");
+    assert!(
+        text.contains("binary patches on Spotify.exe: 5/5"),
+        "{text}"
+    );
+    assert!(
+        text.contains("backup saved: Spotify.exe.spotrust.bak"),
+        "{text}"
+    );
+
+    let patched = fs::read(&exe_path).unwrap();
+    assert_eq!(patched.len(), original_exe.len());
+    let patched_text = String::from_utf8_lossy(&patched).into_owned();
+    assert!(patched_text.contains("desktop-update/v7/update"));
+    assert!(patched_text.contains("dodo-receiver-service/public/v3/events/"));
+    assert_eq!(
+        fs::read(spotify.join("Spotify.exe.spotrust.bak")).unwrap(),
+        original_exe
+    );
+
+    let v = run(&["--path", &p, "verify"]);
+    assert!(v.status.success(), "{}", stdout(&v));
+    assert!(stdout(&v).contains("exe patches      : ok (5/5)"));
+
+    let st = run(&["--path", &p, "status"]);
+    assert!(stdout(&st).contains("Spotify.exe patched (5/5)"));
+    assert!(stdout(&st).contains("Spotify.exe.spotrust.bak"));
+
+    // Second patch keeps the exe as-is and reports the groups already applied.
+    let second = run(&["--path", &p, "patch", "-y"]);
+    assert!(second.status.success(), "{}", stderr(&second));
+    assert!(stdout(&second).contains("already applied"));
+    assert_eq!(fs::read(&exe_path).unwrap(), patched);
+    assert_eq!(
+        fs::read(spotify.join("Spotify.exe.spotrust.bak")).unwrap(),
+        original_exe
+    );
+
+    // restore brings the original executable back and removes its backup.
+    let r = run(&["--path", &p, "restore", "--remove-backup"]);
+    assert!(r.status.success(), "{}", stderr(&r));
+    assert_eq!(fs::read(&exe_path).unwrap(), original_exe);
+    assert!(!spotify.join("Spotify.exe.spotrust.bak").exists());
+
+    let _ = fs::remove_dir_all(&spotify);
+}

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Generates src/patches_data.rs from data/patches.json.
 
 data/patches.json is a snapshot of the patch definitions shipped by
@@ -43,6 +43,17 @@ JS_PATCHES = [
 CSS_ADDS = [
     ("others", "block_subfeeds", "others.block_subfeeds"),
     ("others", "fix-scrollbar", "others.fix-scrollbar"),
+]
+
+# Raw-text regex patches applied to `Spotify.exe` (SpotX `others.binary`):
+# block the auto-updater and the ad-slot / ad-telemetry services in the native
+# binary. Each entry is (key in data["others"]["binary"], label).
+BINARY_PATCHES = [
+    ("block_update", "others.binary.block_update"),
+    ("block_slots", "others.binary.block_slots"),
+    ("block_slots_2", "others.binary.block_slots_2"),
+    ("block_slots_3", "others.binary.block_slots_3"),
+    ("block_gabo", "others.binary.block_gabo"),
 ]
 
 
@@ -108,6 +119,26 @@ def main() -> int:
         lines.append("    },")
     lines.append("];")
     lines.append("")
+    lines.append("/// A single regex match/replace patch applied to the raw `Spotify.exe` bytes.")
+    lines.append("pub struct BinaryPatch {")
+    lines.append("    pub name: &'static str,")
+    lines.append("    /// Regex that matches once the patch has been applied.")
+    lines.append("    pub add: &'static str,")
+    lines.append("    pub pattern: &'static str,")
+    lines.append("    pub replacement: &'static str,")
+    lines.append("}")
+    lines.append("")
+    lines.append("pub const BINARY_PATCHES: &[BinaryPatch] = &[")
+    for key, label in BINARY_PATCHES:
+        item = data["others"]["binary"][key]
+        lines.append("    BinaryPatch {")
+        lines.append(f"        name: {rust_raw(label)},")
+        lines.append(f"        add: {rust_raw(item['add'])},")
+        lines.append(f"        pattern: {rust_raw(item['match'])},")
+        lines.append(f"        replacement: {rust_raw(item['replace'])},")
+        lines.append("    },")
+    lines.append("];")
+    lines.append("")
 
     def names(section: str, key: str) -> list[str]:
         return [entry["name"] for entry in data[section][key].values()]
@@ -138,7 +169,7 @@ def main() -> int:
     )
     lines.append("")
     TARGET.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"wrote {TARGET.relative_to(ROOT)} ({len(JS_PATCHES)} js patches, {len(CSS_ADDS)} css adds)")
+    print(f"wrote {TARGET.relative_to(ROOT)} ({len(JS_PATCHES)} js patches, {len(CSS_ADDS)} css adds, {len(BINARY_PATCHES)} exe patches)")
     return 0
 
 
