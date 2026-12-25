@@ -248,6 +248,7 @@ pub fn apply(paths: &SpotifyPaths) -> Result<Option<BinaryReport>> {
     } else {
         paths.backup_exe()
     };
+    let was_stock = edit.already_applied.is_empty();
     let mut report = BinaryReport {
         exe_found: true,
         target: target_name,
@@ -266,6 +267,13 @@ pub fn apply(paths: &SpotifyPaths) -> Result<Option<BinaryReport>> {
     if !backup.is_file() {
         fs::copy(&exe, &backup).map_err(|e| SpotrustError::io(&backup, e))?;
         report.backup_created = true;
+    } else if was_stock {
+        // Spotify auto-update replaced the patched binary with a fresh stock
+        // one while the backup still holds the previous build. Re-back it up.
+        let stale = fs::read(&backup).map(|b| b != original).unwrap_or(true);
+        if stale {
+            fs::copy(&exe, &backup).map_err(|e| SpotrustError::io(&backup, e))?;
+        }
     }
 
     if let Err(e) = fs::write(&exe, &patched) {

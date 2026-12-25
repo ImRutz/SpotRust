@@ -18,7 +18,10 @@
            - modern split-layout client (1.2.64+, xpui-snapshot.js) -> kept as-is,
            - other classic build -> moved aside to %APPDATA%\Spotify.spotrust-old,
              replaced with 1.2.63.394, login data (Users, prefs) copied back,
-      6. runs `spotrust patch -y` and verifies the patched archive and binaries.
+      6. runs `spotrust patch -y` and verifies the patched archive and binaries,
+      7. registers the Windows scheduled task "SpotrustAutoPatch" (every 15 min,
+         plus a daily self-update check) so the client is re-patched whenever
+         Spotify updates itself.
 
     Run as a file to pass options:
 
@@ -26,6 +29,7 @@
 
         .\install.ps1 -NoSpotify      # install the CLI only, do not touch Spotify
         .\install.ps1 -NoPatch        # install/keep Spotify but do not patch it
+        .\install.ps1 -NoAutoPatch    # do not register the auto-patch task
 
 .PARAMETER Version
     Release tag to install (for example v0.2.0). Default: latest.
@@ -41,13 +45,17 @@
 
 .PARAMETER NoPatch
     Make sure Spotify is installed/kept, but do not patch it.
+
+.PARAMETER NoAutoPatch
+    Do not register the SpotrustAutoPatch scheduled task.
 #>
 param(
     [string]$Version = "latest",
     [string]$InstallDir = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "Programs\Spotrust" } else { Join-Path $env:USERPROFILE ".spotrust\bin" }),
     [switch]$NoPath,
     [switch]$NoSpotify,
-    [switch]$NoPatch
+    [switch]$NoPatch,
+    [switch]$NoAutoPatch
 )
 
 $ErrorActionPreference = "Stop"
@@ -235,6 +243,17 @@ if (-not $NoSpotify) {
         & $target --path $spApp patch -y
         if ($LASTEXITCODE -ne 0) {
             throw "spotrust patch failed (exit code $LASTEXITCODE)."
+        }
+        if (-not $NoAutoPatch) {
+            Write-Host ""
+            Write-Host "  Auto-patch" -ForegroundColor Cyan
+            Write-Host "  ----------"
+            & $target --path $spApp autopatch --install
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "  Task 'SpotrustAutoPatch' re-patches Spotify after client updates and self-updates Spotrust daily."
+            } else {
+                Write-Host "  Warning: could not register the auto-patch task (you can run 'spotrust autopatch --install' later)."
+            }
         }
     }
 }

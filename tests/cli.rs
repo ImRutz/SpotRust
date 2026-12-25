@@ -1,4 +1,4 @@
-﻿use std::fs;
+use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -668,4 +668,33 @@ fn split_layout_archive_is_bootstrapped_and_patched() {
     assert!(r.status.success(), "{}", stderr(&r));
     assert_eq!(fs::read(&spa).unwrap(), original_spa);
     let _ = fs::remove_dir_all(&spotify);
+}
+
+#[test]
+fn autopatch_is_a_quiet_noop_when_healthy_or_missing() {
+    let (spotify, _spa) = sample_install("autopatch_healthy");
+    let p = spotify.to_string_lossy().to_string();
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert!(out.status.success(), "patch failed: {}", stderr(&out));
+    assert!(
+        spotrust::verify(&spotrust::SpotifyPaths::new(&spotify))
+            .unwrap()
+            .is_ok()
+    );
+
+    let out = run(&["--path", &p, "autopatch"]);
+    assert!(out.status.success(), "autopatch failed: {}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("nothing to do"), "unexpected output:\n{text}");
+
+    // A path without Spotify must not be an error for the scheduled task.
+    let missing = temp_dir("autopatch_missing");
+    let m = missing.to_string_lossy().to_string();
+    let out = run(&["--path", &m, "autopatch"]);
+    assert!(
+        out.status.success(),
+        "autopatch missing failed: {}",
+        stderr(&out)
+    );
+    assert!(stdout(&out).contains("nothing to patch"));
 }

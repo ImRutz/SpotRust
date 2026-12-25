@@ -54,6 +54,8 @@ Spotrust juga dirancang untuk berdampingan dengan **SpotX**: pada klien yang sud
 - **Idempoten** — menjalankan `patch` lagi akan memulihkan backup terlebih dahulu lalu menerapkan ulang patch dengan bersih
 - **Ramah SpotX** — mendeteksi klien yang ter-patch SpotX, memakai `Apps\xpui.bak` bersih milik SpotX sebagai basis, dan melewati patch yang sudah terpasang alih-alih menduplikasinya
 - **Launcher `.bat` sekali klik** — `Spotrust.bat`, `Spotrust_Auto.bat`, dan `Uninstall.bat` (meniru launcher SpotX) mengambil `spotrust.exe` terbaru dari rilis, mengganti salinan lokal, memastikan build Spotify yang bisa di-patch tersedia (memasang 1.2.63.394 bila belum ada atau build klasiknya tidak didukung; klien split-layout modern dibiarkan apa adanya), lalu menjalankannya
+- **Auto-patch setelah Spotify update** — `spotrust autopatch` menerapkan ulang patch saat klien berubah (dan melewati jika Spotify sedang berjalan); `spotrust autopatch --install` mendaftarkan scheduled task Windows `SpotrustAutoPatch` (tiap 15 menit, plus cek self-update harian). Installer mendaftarkannya otomatis
+- **Self-update** — `spotrust update` mengunduh rilis GitHub terbaru dan mengganti `spotrust.exe` di tempat
 - **Gagal dengan aman** — patch pertama yang gagal di-rollback: backup dihapus dan `xpui.spa` dibiarkan utuh
 
 ## Cara kerja
@@ -166,7 +168,7 @@ Yang dilakukan skrip:
 Opsi installer saat dijalankan sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.2.1 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.3.0 -InstallDir "D:\Tools\Spotrust" -NoPath
 .\install.ps1 -NoSpotify      # pasang CLI saja, jangan sentuh Spotify
 .\install.ps1 -NoPatch        # pasang/pertahankan Spotify tapi jangan di-patch
 ```
@@ -213,10 +215,10 @@ Isi rilis yang sama (`spotrust.exe`, `install.ps1`, ketiga launcher `.bat`, kedu
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.2.1 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.0 -o spotrust
 ```
 
-Tag: `0.2.1`, `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.1`, `v0.2.0`, `latest` — halaman paket:
+Tag: `0.3.0`, `0.2.1`, `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.3.0`, `v0.2.1`, `v0.2.0`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
@@ -246,6 +248,8 @@ Commands:
   restore   Restore the original xpui.spa from the backup
   status    Show patch state, backup info and archive entries
   verify    Check that a patched archive is well-formed
+  autopatch Self-heal: patch only when unhealthy; --install/--uninstall the scheduled task; --update
+  update    Download and install the newest Spotrust release
   path      Print the Spotify directory that would be used
   help      Show help
   version   Print the version
@@ -294,6 +298,25 @@ spotrust restore                 # kembalikan xpui.spa, Spotify.exe, Spotify.dll
 spotrust restore --remove-backup # sekaligus hapus backup setelahnya
 ```
 
+### Auto-patch dan self-update
+
+```powershell
+spotrust autopatch              # patch hanya jika klien belum sehat; lewati saat Spotify berjalan
+spotrust autopatch --force      # sama, tapi tutup Spotify dan patch sekarang
+spotrust autopatch --install    # daftarkan scheduled task SpotrustAutoPatch (tiap 15 menit)
+spotrust autopatch --install --interval 30
+spotrust autopatch --uninstall  # hapus scheduled task
+spotrust update                 # self-update spotrust.exe dari rilis GitHub terbaru
+```
+
+Scheduled task menjalankan `spotrust autopatch --update`: setiap 15 menit ia memeriksa apakah
+Spotify masih ter-patch dan sehat, dan tidak melakukan apa-apa jika sudah. Saat Spotify
+auto-update (mengganti `xpui.spa`, `Spotify.exe`, dan `Spotify.dll`), file `.spotrust.bak` lama
+milik build sebelumnya, jadi run berikutnya menyegarkan backup dari file stok baru sebelum
+menerapkan ulang patch. Selama Spotify berjalan, task menunggu run berikutnya alih-alih menutup
+Spotify. `--update` memeriksa rilis Spotrust yang lebih baru paling sering sekali sehari dan
+melakukan self-update di tempat. `Uninstall.bat` / `spotrust restore` menghapus task ini.
+
 ### Inspeksi
 
 ```powershell
@@ -306,16 +329,16 @@ Kode keluar: `0` sukses, `1` error runtime (Spotify tidak ditemukan, patch gagal
 
 ## Keamanan
 
-- Backup dibuat sekali dari `xpui.spa` (dan `Spotify.exe`, `Spotify.dll`, `chrome_elf.dll`) murni dan tidak pernah ditimpa selama masih ada; `patch` selalu memulihkannya sebelum menerapkan patch lagi.
+- Backup dibuat dari `xpui.spa` (dan `Spotify.exe`, `Spotify.dll`, `chrome_elf.dll`) murni dan disimpan selama build itu terpasang; `patch` selalu memulihkannya sebelum menerapkan patch lagi. Setelah self-update Spotify mengganti klien dengan file stok baru, patch berikutnya menyegarkan backup ke build baru alih-alih menyimpan file versi sebelumnya.
 - `restore` mengembalikan byte asli persis seperti semula (diverifikasi oleh test).
-- Jika Spotify update dan mengganti `xpui.spa`, `status` menampilkan `not patched (backup ready)` — jalankan `spotrust patch` lagi setelah update.
-- Hanya `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll`, dan `chrome_elf.dll` yang diubah; backup-nya ada tepat di sebelahnya (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`, `Spotify.dll.spotrust.bak`, `chrome_elf.dll.spotrust.bak`). Tanpa pengaturan, panggilan jaringan, atau proses latar belakang.
+- Jika Spotify update dan mengganti `xpui.spa`, `status` menampilkan `not patched (backup ready)` — jalankan `spotrust patch` lagi setelah update, atau biarkan task `SpotrustAutoPatch` mengerjakannya otomatis.
+- Hanya `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll`, dan `chrome_elf.dll` yang diubah; backup-nya ada tepat di sebelahnya (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`, `Spotify.dll.spotrust.bak`, `chrome_elf.dll.spotrust.bak`). Hanya `spotrust update` / `autopatch --update` yang menghubungi GitHub (untuk self-update); satu-satunya proses latar belakang adalah scheduled task opsional `SpotrustAutoPatch`.
 - Sudah ter-patch dengan [SpotX](https://github.com/SpotX-Official/SpotX)? SpotX menyimpan klien asli yang belum tersentuh sebagai `Apps\xpui.bak`. Jika `spotrust status` melihat `xpui.spa` ter-patch SpotX di samping `xpui.bak` yang bersih, `spotrust patch` memakai arsip asli itu sebagai basis (dan mencadangkannya sebagai `xpui.spa.spotrust.bak`) alih-alih menumpuk di atas hasil edit SpotX, sehingga hasilnya patch Spotrust yang bersih. Tanpa `xpui.bak` yang bersih, Spotrust kembali menambal di atasnya dan melaporkan patch yang sudah ada tanpa menduplikasinya.
 
 ## Pengembangan
 
 ```powershell
-cargo test                               # 26 test (13 unit + 13 integrasi CLI)
+cargo test                               # 28 test (14 unit + 14 integrasi CLI)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

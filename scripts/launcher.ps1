@@ -119,6 +119,11 @@ if ($env:GETSPOTIFY -eq '1') {
     }
 }
 
+# 2b. Restoring/uninstalling the client also removes the auto-patch task.
+if ($env:CMD -eq 'restore') {
+    & schtasks /Delete /F /TN SpotrustAutoPatch 2>$null | Out-Null
+}
+
 # 3. Run spotrust with the configured subcommand and flags.
 $spotrustArgs = @($env:CMD)
 if ($env:PARAM) { $spotrustArgs += $env:PARAM.Split(' ') }

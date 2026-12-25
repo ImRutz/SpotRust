@@ -32,6 +32,7 @@ pub mod paths;
 pub mod pe;
 pub mod rewriter;
 pub mod sample;
+pub mod selfupdate;
 pub mod split;
 pub mod zipfile;
 
@@ -193,6 +194,11 @@ where
             } else if state == BackupState::Missing {
                 create_backup(paths)?;
                 backup_created = true;
+            } else if patch::looks_unpatched_stock(&current) {
+                // Spotify updated itself and replaced xpui.spa with the stock
+                // archive of the new build; the old backup belongs to the
+                // previous version. Keep a backup of the build we patch now.
+                create_backup(paths)?;
             }
         }
     }

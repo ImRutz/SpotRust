@@ -1535,6 +1535,7 @@ pub fn apply(paths: &SpotifyPaths) -> Result<DllReport> {
     let pe = parse_dll(&original_bytes)?;
     let located = locate_all(&original_bytes, &pe);
     let mut to_apply: Vec<Located> = Vec::new();
+    let mut any_already = false;
     for (name, result) in located {
         match result {
             Err(e) => report.skipped.push((name.to_string(), e)),
@@ -1562,6 +1563,7 @@ pub fn apply(paths: &SpotifyPaths) -> Result<DllReport> {
                             accepted.clear();
                             break;
                         }
+                        any_already = true;
                         continue;
                     }
                     if !match_bytes(&original_bytes, p.offset, &p.original) {
@@ -1604,6 +1606,15 @@ pub fn apply(paths: &SpotifyPaths) -> Result<DllReport> {
         if updated.len() != original_bytes.len() {
             return Err(SpotrustError::Dll("DLL size changed while patching".into()));
         }
+        if !any_already && backup.is_file() {
+            // Fresh stock DLL after a Spotify update: refresh the stale backup.
+            let stale = fs::read(&backup)
+                .map(|b| b != original_bytes)
+                .unwrap_or(true);
+            if stale {
+                fs::copy(&dll_path, &backup).map_err(|e| SpotrustError::io(&backup, e))?;
+            }
+        }
         if ensure_backup(&dll_path, &backup)? {
             report.backup_created = true;
         }
@@ -1627,6 +1638,16 @@ pub fn apply(paths: &SpotifyPaths) -> Result<DllReport> {
                 paths.backup_of(&name)
             };
             // The backup keeps the bytes as they were before signature removal.
+            // Spotify.exe and Spotify.dll backups are managed (and refreshed on
+            // a Spotify update) by the binpatch / dllpatch layers above; only
+            // chrome_elf.dll is backed up here for the first time.
+            if name != "Spotify.exe" && name != DLL_FILE && sign_backup.is_file() {
+                let stale = fs::read(&sign_backup).map(|b| b != bytes).unwrap_or(true);
+                if stale {
+                    fs::copy(&path, &sign_backup)
+                        .map_err(|e| SpotrustError::io(&sign_backup, e))?;
+                }
+            }
             if ensure_backup(&path, &sign_backup)? && name == DLL_FILE {
                 report.backup_created = true;
             }

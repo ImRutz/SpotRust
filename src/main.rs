@@ -24,6 +24,16 @@ COMMANDS:
                 chrome_elf.dll from the backups
     status      Show patch state, backup info and archive entries
     verify      Check that a patched archive is well-formed
+    autopatch   Self-heal: patch only when the client is not healthy (for
+                scheduled tasks). Skips while Spotify is running. Keeps the
+                backups in sync when Spotify has auto-updated itself.
+                --install [--interval N]  register the Windows scheduled task
+                                          "SpotrustAutoPatch" (default 15 min)
+                --uninstall               remove that scheduled task
+                --update                  also self-update when a newer release
+                                          exists (checked at most once a day)
+                --force                   patch even while Spotify is running
+    update      Download and install the newest Spotrust release (self-update)
     path        Print the Spotify directory that would be used
     help        Show this help
     version     Print the version
@@ -59,6 +69,11 @@ struct Cli {
     no_stop: bool,
     yes: bool,
     remove_backup: bool,
+    install_task: bool,
+    uninstall_task: bool,
+    auto_update: bool,
+    force: bool,
+    interval: Option<u32>,
     help: bool,
     version: bool,
 }
@@ -93,6 +108,17 @@ fn parse_args(args: &[String]) -> std::result::Result<Cli, String> {
             "--no-stop" => cli.no_stop = true,
             "-y" | "--yes" => cli.yes = true,
             "--remove-backup" => cli.remove_backup = true,
+            "--install" => cli.install_task = true,
+            "--uninstall" => cli.uninstall_task = true,
+            "--update" => cli.auto_update = true,
+            "--force" => cli.force = true,
+            "--interval" => {
+                let raw = take_value("--interval")?;
+                let value: u32 = raw
+                    .parse()
+                    .map_err(|_| format!("--interval expects a number of minutes, got '{raw}'"))?;
+                cli.interval = Some(value);
+            }
             other if other.starts_with('-') => {
                 return Err(format!("unknown option: {other}"));
             }
@@ -597,6 +623,184 @@ fn cmd_path(cli: &Cli) -> Result<i32> {
     Ok(0)
 }
 
+const AUTOPATCH_TASK: &str = "SpotrustAutoPatch";
+const DEFAULT_INTERVAL_MINUTES: u32 = 15;
+
+fn cmd_update() -> Result<i32> {
+    println!("Spotrust {VERSION} · update");
+    match spotrust::selfupdate::self_update() {
+        Ok(msg) => {
+            ok_line(&msg);
+            Ok(0)
+        }
+        Err(e) => {
+            println!("  update failed: {e}");
+            Ok(1)
+        }
+    }
+}
+
+fn update_stamp_path() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("Spotrust").join("update-check.stamp")
+}
+
+fn due_for_update_check() -> bool {
+    let stamp = update_stamp_path();
+    match std::fs::metadata(&stamp).and_then(|m| m.modified()) {
+        Ok(modified) => modified
+            .elapsed()
+            .map(|age| age.as_secs() >= 24 * 60 * 60)
+            .unwrap_or(true),
+        Err(_) => true,
+    }
+}
+
+fn mark_update_checked() {
+    let stamp = update_stamp_path();
+    if let Some(dir) = stamp.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&stamp, "checked\n");
+}
+
+fn schtasks(args: &[String]) -> std::result::Result<(), String> {
+    let out = Command::new("schtasks")
+        .args(args)
+        .output()
+        .map_err(|e| format!("could not run schtasks: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let mut text = String::from_utf8_lossy(&out.stderr).to_string();
+    if text.trim().is_empty() {
+        text = String::from_utf8_lossy(&out.stdout).to_string();
+    }
+    let msg = text
+        .lines()
+        .map(|l| l.trim())
+        .find(|l| !l.is_empty())
+        .unwrap_or("schtasks failed")
+        .to_string();
+    Err(msg)
+}
+
+fn register_autopatch(paths: &spotrust::SpotifyPaths, interval: u32) -> Result<i32> {
+    let exe = std::env::current_exe()
+        .map_err(|e| SpotrustError::Pool(format!("cannot locate current executable: {e}")))?;
+    let interval = interval.clamp(1, 1440);
+    let task_run = format!(
+        "\"{}\" --path \"{}\" autopatch --update",
+        exe.display(),
+        paths.dir.display()
+    );
+    let args = vec![
+        "/Create".into(),
+        "/F".into(),
+        "/SC".into(),
+        "MINUTE".into(),
+        "/MO".into(),
+        interval.to_string(),
+        "/TN".into(),
+        AUTOPATCH_TASK.into(),
+        "/TR".into(),
+        task_run.clone(),
+        "/RL".into(),
+        "LIMITED".into(),
+    ];
+    match schtasks(&args) {
+        Ok(()) => {
+            ok_line(&format!(
+                "autopatch task '{AUTOPATCH_TASK}' registered: every {interval} min -> {task_run}"
+            ));
+            Ok(0)
+        }
+        Err(e) => {
+            println!("  could not register the scheduled task: {e}");
+            Ok(1)
+        }
+    }
+}
+
+fn unregister_autopatch() -> Result<i32> {
+    let args = vec![
+        "/Delete".into(),
+        "/F".into(),
+        "/TN".into(),
+        AUTOPATCH_TASK.into(),
+    ];
+    match schtasks(&args) {
+        Ok(()) => {
+            ok_line(&format!("autopatch task '{AUTOPATCH_TASK}' removed"));
+            Ok(0)
+        }
+        Err(e) => {
+            println!("  no scheduled task '{AUTOPATCH_TASK}' to remove ({e})");
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_autopatch(cli: &Cli) -> Result<i32> {
+    // Do not require Apps\xpui.spa here: the scheduled task must quietly do
+    // nothing while Spotify is uninstalled or mid-update.
+    let dir = match cli.path.as_deref() {
+        Some(p) => p.to_path_buf(),
+        None => spotrust::paths::default_install_dir()?,
+    };
+    let paths = spotrust::paths::SpotifyPaths::new(dir);
+    if cli.uninstall_task {
+        return unregister_autopatch();
+    }
+    if cli.install_task {
+        let interval = cli.interval.unwrap_or(DEFAULT_INTERVAL_MINUTES);
+        return register_autopatch(&paths, interval);
+    }
+    if cli.auto_update && due_for_update_check() {
+        mark_update_checked();
+        match spotrust::selfupdate::self_update() {
+            Ok(msg) => println!("  {msg}"),
+            Err(e) => println!("  update skipped: {e}"),
+        }
+    }
+    if !paths.spa().is_file() {
+        println!(
+            "Spotrust {VERSION}: no Spotify client at {} — nothing to patch",
+            paths.dir.display()
+        );
+        return Ok(0);
+    }
+    let before = verify(&paths)?;
+    if before.is_ok() {
+        println!("Spotrust {VERSION}: client is patched and healthy — nothing to do");
+        return Ok(0);
+    }
+    let running = process_running("Spotify.exe");
+    if running && !cli.force {
+        println!(
+            "Spotrust {VERSION}: patch pending but Spotify is running — retrying on the next run"
+        );
+        return Ok(0);
+    }
+    if running && cli.force {
+        let _ = kill_process("Spotify.exe");
+    }
+    println!("Spotrust {VERSION}: client changed or not patched — applying patches");
+    let opt = make_options(cli);
+    let outcome = patch_with(&paths, &opt, |_| Ok(()))?;
+    print_outcome(&outcome, cli);
+    let after = verify(&paths)?;
+    if after.is_ok() {
+        ok_line("auto-patch verified: client is patched and healthy");
+        Ok(0)
+    } else {
+        println!("  [!!] auto-patch verification failed — run `spotrust verify` for details");
+        Ok(1)
+    }
+}
+
 fn run(cli: Cli) -> Result<i32> {
     if cli.help {
         print!("{HELP}");
@@ -615,6 +819,8 @@ fn run(cli: Cli) -> Result<i32> {
         "restore" | "uninstall" => cmd_restore(&cli),
         "status" => cmd_status(&cli),
         "verify" | "check" => cmd_verify(&cli),
+        "autopatch" => cmd_autopatch(&cli),
+        "update" => cmd_update(),
         "path" => cmd_path(&cli),
         "help" => {
             print!("{HELP}");

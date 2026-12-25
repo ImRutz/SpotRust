@@ -63,6 +63,8 @@ that always fetch and replace the newest release binary and, on a PC without Spo
 - **Idempotent** — running `patch` again restores the backup first and re-applies cleanly
 - **SpotX-friendly** — detects SpotX-patched clients, uses SpotX's clean `Apps\xpui.bak` as the base, and skips patches that are already applied instead of duplicating them
 - **One-click `.bat` launchers** — `Spotrust.bat`, `Spotrust_Auto.bat` and `Uninstall.bat` (modelled on SpotX's launchers) fetch the latest `spotrust.exe` from the release, replace the local copy, make sure a patchable Spotify build is installed (the pinned 1.2.63.394 build when Spotify is missing or only an unsupported classic build is present; modern split-layout clients are kept as-is), and run it
+- **Auto-patch after Spotify updates** — `spotrust autopatch` re-applies the patches whenever the client changed (and skips while Spotify is running); `spotrust autopatch --install` registers the Windows scheduled task `SpotrustAutoPatch` (every 15 min, plus a daily self-update check). The installer registers it automatically
+- **Self-update** — `spotrust update` downloads the newest GitHub release and swaps `spotrust.exe` in place
 - **Safe failure** — a failed first patch rolls back: the backup is removed and `xpui.spa` is left untouched
 
 ## How it works
@@ -181,7 +183,7 @@ What the script does:
 Installer options when run as a file:
 
 ```powershell
-.\install.ps1 -Version v0.2.1 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.3.0 -InstallDir "D:\Tools\Spotrust" -NoPath
 .\install.ps1 -NoSpotify      # install the CLI only, do not touch Spotify
 .\install.ps1 -NoPatch        # install/keep Spotify but do not patch it
 ```
@@ -228,10 +230,10 @@ The same release payload (`spotrust.exe`, `install.ps1`, the three `.bat` launch
 OCI package on GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.2.1 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.0 -o spotrust
 ```
 
-Tags: `0.2.1`, `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.1`, `v0.2.0`, `latest` — package page:
+Tags: `0.3.0`, `0.2.1`, `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.3.0`, `v0.2.1`, `v0.2.0`, `latest` — package page:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source
@@ -261,6 +263,8 @@ Commands:
   restore   Restore the original xpui.spa from the backup
   status    Show patch state, backup info and archive entries
   verify    Check that a patched archive is well-formed
+  autopatch Self-heal: patch only when unhealthy; --install/--uninstall the scheduled task; --update
+  update    Download and install the newest Spotrust release
   path      Print the Spotify directory that would be used
   help      Show help
   version   Print the version
@@ -310,6 +314,25 @@ spotrust restore                 # put the original xpui.spa, Spotify.exe, Spoti
 spotrust restore --remove-backup # also delete the backup afterwards
 ```
 
+### Auto-patch and self-update
+
+```powershell
+spotrust autopatch              # patch only if the client is not healthy; skips while Spotify is running
+spotrust autopatch --force      # same, but close Spotify and patch now
+spotrust autopatch --install    # register scheduled task SpotrustAutoPatch (every 15 min)
+spotrust autopatch --install --interval 30
+spotrust autopatch --uninstall  # remove the scheduled task
+spotrust update                 # self-update spotrust.exe from the latest GitHub release
+```
+
+The scheduled task runs `spotrust autopatch --update`: every 15 minutes it checks whether
+Spotify is still patched and healthy, and does nothing when it is. When Spotify auto-updates
+itself (replacing `xpui.spa`, `Spotify.exe` and `Spotify.dll`), the old `.spotrust.bak` files
+belong to the previous build, so the next run refreshes them from the new stock files before
+re-applying the patches. While Spotify is running the task waits for a later run instead of
+closing it. `--update` checks GitHub for a newer Spotrust release at most once a day and
+self-updates in place. `Uninstall.bat` / `spotrust restore` removes the task.
+
 ### Inspect
 
 ```powershell
@@ -323,16 +346,16 @@ to restore), `2` invalid CLI arguments.
 
 ## Safety
 
-- The backup is created once, from the pristine `xpui.spa` (and `Spotify.exe`, `Spotify.dll`, `chrome_elf.dll`), and is never overwritten while it exists; `patch` always restores it before applying patches again.
+- The backup is created from the pristine `xpui.spa` (and `Spotify.exe`, `Spotify.dll`, `chrome_elf.dll`) and kept while that build is installed; `patch` always restores it before applying patches again. After a Spotify self-update replaces the client with new stock files, the next patch refreshes the backups to the new build instead of keeping the previous version's files.
 - `restore` puts the exact original bytes back (verified by tests).
-- If Spotify updates and replaces `xpui.spa`, `status` shows `not patched (backup ready)` — run `spotrust patch` again after updating.
-- Only `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll` and `chrome_elf.dll` are modified; their backups live right next to them (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`, `Spotify.dll.spotrust.bak`, `chrome_elf.dll.spotrust.bak`). No settings, network calls or background processes.
+- If Spotify updates and replaces `xpui.spa`, `status` shows `not patched (backup ready)` — run `spotrust patch` again after updating, or let the `SpotrustAutoPatch` task do it automatically.
+- Only `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll` and `chrome_elf.dll` are modified; their backups live right next to them (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`, `Spotify.dll.spotrust.bak`, `chrome_elf.dll.spotrust.bak`). Only `spotrust update` / `autopatch --update` contact GitHub (for self-update); the only background process is the optional `SpotrustAutoPatch` scheduled task.
 - Already patched with [SpotX](https://github.com/SpotX-Official/SpotX)? SpotX keeps the untouched client as `Apps\xpui.bak`. When `spotrust status` sees a SpotX-patched `xpui.spa` next to a clean `xpui.bak`, `spotrust patch` uses that original archive as the base (and backs it up as `xpui.spa.spotrust.bak`) instead of layering on top of SpotX's edits, so the result is a clean Spotrust patch. Without a clean `xpui.bak`, Spotrust falls back to patching on top and reports patches already present instead of duplicating them.
 
 ## Development
 
 ```powershell
-cargo test                               # 26 tests (13 unit + 13 CLI integration)
+cargo test                               # 28 tests (14 unit + 14 CLI integration)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
