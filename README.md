@@ -21,6 +21,7 @@ dependencies.
   <img src="https://img.shields.io/badge/Windows-macOS-Linux-7dd3fc" alt="Platforms">
   <img src="https://img.shields.io/badge/dependencies-zero-2dd4bf" alt="Zero dependencies">
   <img src="https://img.shields.io/badge/license-MIT-7dd3fc" alt="MIT">
+  <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Latest release"></a>
 </p>
 
 <p align="center">
@@ -96,6 +97,27 @@ the code around the target still matches.
 - For building from source: Rust 1.85+ (edition 2024) and Cargo — no other toolchain needed
 
 ## Install / build
+
+### Quick install (prebuilt binary, Windows)
+
+Paste this into PowerShell — no Rust toolchain needed:
+
+```powershell
+irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
+```
+
+The script downloads `spotrust.exe` from the [latest release](https://github.com/ImRutz/Spotrust/releases/latest),
+checks that it runs, installs it to `%LOCALAPPDATA%\Programs\Spotrust`, and adds that folder to your
+user `PATH` (open a new terminal afterwards). Installer options when run as a file:
+
+```powershell
+.\install.ps1 -Version v0.1.0 -InstallDir "D:\Tools\Spotrust" -NoPath
+```
+
+**Manual download:** grab `spotrust.exe` (or the `.zip`) from the
+[releases page](https://github.com/ImRutz/Spotrust/releases/latest) and put it anywhere on your `PATH`.
+
+### Build from source
 
 ```powershell
 # build a release binary

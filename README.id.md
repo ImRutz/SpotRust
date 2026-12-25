@@ -17,6 +17,7 @@ Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambah
   <img src="https://img.shields.io/badge/Windows-macOS-Linux-7dd3fc" alt="Platform">
   <img src="https://img.shields.io/badge/tanpa-dependensi-2dd4bf" alt="Tanpa dependensi">
   <img src="https://img.shields.io/badge/lisensi-MIT-7dd3fc" alt="MIT">
+  <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Rilis terbaru"></a>
 </p>
 
 <p align="center">
@@ -86,6 +87,28 @@ Patch **dibatasi versi berdasarkan konten, bukan berdasarkan nomor versi**: seti
 - Untuk build dari source: Rust 1.85+ (edisi 2024) dan Cargo — tidak perlu toolchain lain
 
 ## Instalasi / build
+
+### Instalasi cepat (binary siap pakai, Windows)
+
+Tempel ini di PowerShell — tidak perlu toolchain Rust:
+
+```powershell
+irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
+```
+
+Skrip ini mengunduh `spotrust.exe` dari [rilis terbaru](https://github.com/ImRutz/Spotrust/releases/latest),
+memeriksa bahwa binary-nya bisa dijalankan, memasangnya ke `%LOCALAPPDATA%\Programs\Spotrust`, lalu
+menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi installer saat dijalankan
+sebagai file:
+
+```powershell
+.\install.ps1 -Version v0.1.0 -InstallDir "D:\Tools\Spotrust" -NoPath
+```
+
+**Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
+[halaman releases](https://github.com/ImRutz/Spotrust/releases/latest) dan letakkan di mana saja di `PATH`.
+
+### Build dari source
 
 ```powershell
 # build binary release
