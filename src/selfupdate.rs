@@ -6,6 +6,12 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 use crate::error::{Result, SpotrustError};
 
 pub const RELEASES_API: &str = "https://api.github.com/repos/ImRutz/SpotRust/releases/latest";
@@ -37,15 +43,20 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 }
 
 fn run_powershell(script: &str) -> Result<String> {
-    let out = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
+    let mut cmd = Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        script,
+    ]);
+    // Do not flash a PowerShell console when the updater runs without one
+    // (scheduled autopatch, GUI launchers).
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd
         .output()
         .map_err(|e| SpotrustError::Pool(format!("could not start PowerShell for update: {e}")))?;
     if !out.status.success() {
@@ -134,7 +145,11 @@ pub fn self_update() -> Result<String> {
     download(&tag, &tmp)?;
 
     // Make sure the download is a working SpotRust before touching the current exe.
-    let probe = Command::new(&tmp).arg("version").output();
+    let mut probe_cmd = Command::new(&tmp);
+    probe_cmd.arg("version");
+    #[cfg(windows)]
+    probe_cmd.creation_flags(CREATE_NO_WINDOW);
+    let probe = probe_cmd.output();
     let probe_ok = match &probe {
         Ok(out) => {
             out.status.success()

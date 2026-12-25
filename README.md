@@ -55,13 +55,13 @@ line at the top (`GETSPOTIFY=0` disables the Spotify install step).
 ### Container package (GHCR)
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.3.2 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.3 -o spotrust
 ```
 
 The binary lives in GHCR (`spotrust.exe` layer); the installer and launchers fetch it from
 there automatically (no `oras`/Docker needed for them). Release pages only host the installer,
 launchers and source archives.
-Tags: `0.3.2`, `v0.3.2`, `latest` (older tags available) —
+Tags: `0.3.3`, `v0.3.3`, `latest` (older tags available) —
 [package page](https://github.com/ImRutz/SpotRust/pkgs/container/spotrust).
 
 ### Build from source
@@ -121,7 +121,8 @@ spotrust update                   # self-update spotrust.exe from the latest rel
 ```
 
 The scheduled task runs `spotrust autopatch --update`: every 15 minutes it checks whether
-Spotify is still healthy and does nothing when it is. After a Spotify self-update the next
+Spotify is still healthy and does nothing when it is. It is started through a hidden
+`wscript.exe` wrapper so no console window pops up. After a Spotify self-update the next
 run refreshes the stale backups from the new stock files and re-applies the patches, then
 checks GitHub for a newer SpotRust release at most once a day. Exit codes: `0` success,
 `1` runtime error, `2` invalid arguments.

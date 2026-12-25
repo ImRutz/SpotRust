@@ -47,7 +47,7 @@ set "CMD={cmd}"
 set "GETSPOTIFY={getspotify}"
 
 :: Always fetch the newest binary from GHCR and replace the installed copy.
-:: REF = GHCR tag (latest / 0.3.2 / ...); URL is an optional direct-download override.
+:: REF = GHCR tag (latest / 0.3.3 / ...); URL is an optional direct-download override.
 set "REF=latest"
 set "URL="
 set "DIR=%LOCALAPPDATA%\\Programs\\Spotrust"

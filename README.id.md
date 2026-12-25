@@ -56,12 +56,12 @@ apa adanya; build klasik lain → dipindahkan ke `%APPDATA%\Spotify.spotrust-old
 ### Paket container (GHCR)
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.3.2 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.3 -o spotrust
 ```
 
 Binary tersedia di GHCR (layer `spotrust.exe`); installer dan launcher mengambilnya otomatis
 dari sana (tanpa perlu `oras`/Docker). Halaman rilis hanya berisi installer, launcher, dan arsip source.
-Tag: `0.3.2`, `v0.3.2`, `latest` (tag lama tetap tersedia) —
+Tag: `0.3.3`, `v0.3.3`, `latest` (tag lama tetap tersedia) -
 [halaman paket](https://github.com/ImRutz/SpotRust/pkgs/container/spotrust).
 
 ### Build dari source
@@ -121,10 +121,11 @@ spotrust update                   # self-update spotrust.exe dari rilis terbaru
 ```
 
 Task terjadwal menjalankan `spotrust autopatch --update`: tiap 15 menit memeriksa apakah
-Spotify masih sehat dan tidak melakukan apa-apa bila sudah. Setelah Spotify self-update,
-run berikutnya menyegarkan backup dari file stok baru dan menerapkan ulang patch, lalu
-mengecek rilis SpotRust yang lebih baru paling sering sekali sehari. Kode keluar: `0`
-sukses, `1` error runtime, `2` argumen tidak valid.
+Spotify masih sehat dan tidak melakukan apa-apa bila sudah. Task dijalankan lewat pembungkus
+tersembunyi `wscript.exe` sehingga tidak ada jendela konsol yang muncul. Setelah Spotify
+self-update, run berikutnya menyegarkan backup dari file stok baru dan menerapkan ulang
+patch, lalu mengecek rilis SpotRust yang lebih baru paling sering sekali sehari. Kode keluar:
+`0` sukses, `1` error runtime, `2` argumen tidak valid.
 
 ## Yang di-patch
 
