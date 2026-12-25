@@ -11,18 +11,25 @@
 //!   slots, upgrade buttons and (optionally) podcast shelves at runtime;
 //! * binary patches on `Spotify.exe` that disable the ad-slot descriptors, the
 //!   ad telemetry endpoint and the auto-updater (the pieces that actually stop
-//!   audio ads from being requested).
+//!   audio ads from being requested);
+//! * semantic binary patches on `Spotify.dll` for modern (1.3.x) builds: the
+//!   ad-slot predicate, the MusicAdsInserter "ad:" gate, the crossfade
+//!   playback setting and the track-end cutoff, plus Authenticode signature
+//!   removal on `Spotify.dll`, `Spotify.exe` and `chrome_elf.dll` (see
+//!   [`dllpatch`]).
 //!
 //! The original archive is kept as `Apps/xpui.spa.spotrust.bak` and the
-//! original executable as `Spotify.exe.spotrust.bak` so `restore` can bring
+//! original binary files as `<file>.spotrust.bak` so `restore` can bring
 //! Spotify back to stock.
 
 pub mod backup;
 pub mod binpatch;
+pub mod dllpatch;
 pub mod error;
 pub mod patch;
 pub mod patches_data;
 pub mod paths;
+pub mod pe;
 pub mod rewriter;
 pub mod sample;
 pub mod zipfile;
@@ -33,6 +40,7 @@ pub use paths::SpotifyPaths;
 
 use backup::{BackupState, backup_state, create_backup, remove_backup, restore_backup};
 use binpatch::BinaryReport;
+use dllpatch::{DllReport, DllStatus};
 use zipfile::SpaArchive;
 
 /// Result of a successful `spotrust patch` run.
@@ -51,6 +59,9 @@ pub struct PatchOutcome {
     /// Result of the `Spotify.exe` binary patch step (`None` when the exe is
     /// missing next to `Apps\`).
     pub exe: Option<BinaryReport>,
+    /// Result of the `Spotify.dll` layer (`found == false` when the build has
+    /// no `Spotify.dll` next to `Apps\`).
+    pub dll: DllReport,
 }
 
 /// Snapshot of the install state, as shown by `spotrust status`.
@@ -78,6 +89,8 @@ pub struct Status {
     pub exe_total: usize,
     /// Size of `Spotify.exe.spotrust.bak`, or 0 when absent.
     pub exe_backup_size: u64,
+    /// State of the `Spotify.dll` layer.
+    pub dll: DllStatus,
 }
 
 /// Integrity report from `spotrust verify`.
@@ -100,6 +113,8 @@ pub struct VerifyReport {
     pub exe_applied: usize,
     /// Total number of binary patch definitions.
     pub exe_total: usize,
+    /// State of the `Spotify.dll` layer.
+    pub dll: DllStatus,
 }
 
 impl VerifyReport {
@@ -110,6 +125,7 @@ impl VerifyReport {
             && self.index_links_helper
             && self.css_has_rules
             && (!self.exe_found || self.exe_applied == self.exe_total)
+            && (!self.dll.found || self.dll.healthy())
     }
 }
 
@@ -178,25 +194,29 @@ where
     }
 
     let source_path = base_archive.unwrap_or_else(|| paths.spa());
-    let result = (|| -> Result<(PatchReport, Option<BinaryReport>)> {
+    let result = (|| -> Result<(PatchReport, Option<BinaryReport>, DllReport)> {
         let mut archive = SpaArchive::read(&source_path)?;
         let report = patch::patch_archive(&mut archive, opt)?;
         before_write(paths)?;
         archive.save(&paths.spa())?;
         // Native binary patches last: they need Spotify.exe closed too, and
-        // the archive is already valid if this step fails.
+        // the archive is already valid if this step fails. The exe layer runs
+        // before the DLL layer because signature removal also touches
+        // Spotify.exe and shares its backup.
         let exe = binpatch::apply(paths)?;
-        Ok((report, exe))
+        let dll = dllpatch::apply(paths)?;
+        Ok((report, exe, dll))
     })();
 
     match result {
-        Ok((report, exe)) => Ok(PatchOutcome {
+        Ok((report, exe, dll)) => Ok(PatchOutcome {
             restored_first,
             backup_created,
             used_spotx_backup,
             spotx_detected,
             report,
             exe,
+            dll,
         }),
         Err(e) => {
             // Roll back a backup we created in this run so the install is not
@@ -223,6 +243,9 @@ pub fn restore(paths: &SpotifyPaths) -> Result<bool> {
     if binpatch::restore(paths)? {
         restored = true;
     }
+    if dllpatch::restore(paths)? {
+        restored = true;
+    }
     Ok(restored)
 }
 
@@ -235,7 +258,8 @@ pub fn discard_backup(paths: &SpotifyPaths) -> Result<bool> {
         std::fs::remove_file(&backup_exe).map_err(|e| SpotrustError::io(&backup_exe, e))?;
         exe = true;
     }
-    Ok(spa || exe)
+    let dll = dllpatch::discard_backup(paths)?;
+    Ok(spa || exe || dll)
 }
 
 /// Reads the current state of the installation.
@@ -266,6 +290,7 @@ pub fn status(paths: &SpotifyPaths) -> Result<Status> {
         exe_pending,
         exe_total: crate::patches_data::BINARY_PATCHES.len(),
         exe_backup_size: binpatch::backup_size(paths),
+        dll: dllpatch::inspect(paths)?,
     })
 }
 
@@ -326,5 +351,6 @@ pub fn verify(paths: &SpotifyPaths) -> Result<VerifyReport> {
         exe_found: paths.exe().is_file(),
         exe_applied,
         exe_total: crate::patches_data::BINARY_PATCHES.len(),
+        dll: dllpatch::inspect(paths)?,
     })
 }

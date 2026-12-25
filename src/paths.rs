@@ -30,6 +30,21 @@ impl SpotifyPaths {
         self.dir.join("Spotify.exe.spotrust.bak")
     }
 
+    /// Backup of `Spotify.dll` (the DLL-layer binary patches live there).
+    pub fn backup_dll(&self) -> PathBuf {
+        self.backup_of("Spotify.dll")
+    }
+
+    /// Backup path of any patched file: `<name>.spotrust.bak` next to it.
+    pub fn backup_of(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.spotrust.bak"))
+    }
+
+    /// The native library carrying the playback/ad logic on modern clients.
+    pub fn dll(&self) -> PathBuf {
+        self.dir.join("Spotify.dll")
+    }
+
     /// Original archive kept by SpotX (`Apps/xpui.bak`), if SpotX was ever run
     /// on this install.
     pub fn spotx_backup_spa(&self) -> PathBuf {

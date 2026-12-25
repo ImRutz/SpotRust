@@ -15,10 +15,13 @@ USAGE:
     spotrust [--path <Spotify dir>] <command> [options]
 
 COMMANDS:
-    patch       Patch Spotify: backs up xpui.spa and Spotify.exe, applies the
-                ad-block patches and binary patches (ad slots, ad telemetry,
-                auto-updater), injects the Spotrust helper, then verifies
-    restore     Restore the original xpui.spa and Spotify.exe from the backups
+    patch       Patch Spotify: backs up xpui.spa, Spotify.exe and Spotify.dll,
+                applies the JS patches, the exe binary patches (ad slots, ad
+                telemetry, auto-updater) and the Spotify.dll patches (ad-slot
+                predicate, MusicAdsInserter, crossfade setting/cutoff) plus
+                signature removal, injects the Spotrust helper, then verifies
+    restore     Restore the original xpui.spa, Spotify.exe, Spotify.dll and
+                chrome_elf.dll from the backups
     status      Show patch state, backup info and archive entries
     verify      Check that a patched archive is well-formed
     path        Print the Spotify directory that would be used
@@ -246,6 +249,44 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
         println!();
         println!("  binary patches on Spotify.exe: skipped (Spotify.exe not found)");
     }
+    if outcome.dll.found {
+        let dll = &outcome.dll;
+        println!();
+        println!(
+            "  binary patches on Spotify.dll: {}/{}:",
+            dll.applied.len() + dll.already.len(),
+            spotrust::dllpatch::PATCH_NAMES.len()
+        );
+        for name in &dll.applied {
+            println!("    + {name:<34} applied");
+        }
+        for name in &dll.already {
+            println!("    + {name:<34} already applied");
+        }
+        for (name, reason) in &dll.skipped {
+            println!("    - {name:<34} skipped ({reason})");
+        }
+        if dll.backup_created {
+            ok_line("backup saved: Spotify.dll.spotrust.bak");
+        } else if dll.backup_present {
+            ok_line("backup present: Spotify.dll.spotrust.bak");
+        }
+        if !dll.signatures_removed.is_empty() {
+            ok_line(&format!(
+                "signature removed: {}",
+                dll.signatures_removed.join(", ")
+            ));
+        }
+        if !dll.signatures_already.is_empty() {
+            ok_line(&format!(
+                "signature already removed: {}",
+                dll.signatures_already.join(", ")
+            ));
+        }
+    } else {
+        println!();
+        println!("  binary patches on Spotify.dll: skipped (Spotify.dll not found)");
+    }
     let opt = make_options(cli);
     println!(
         "  options: hide_podcasts={} hide_upgrade={} cache_limit={} MB",
@@ -292,18 +333,21 @@ fn cmd_patch(cli: &Cli) -> Result<i32> {
     println!();
     if report.is_ok() {
         ok_line(
-            "verified: archive readable, marker, helper files, index.html links and Spotify.exe binary patches present",
+            "verified: archive readable, marker, helper files, index.html links, Spotify.exe binary patches and Spotify.dll layer present",
         );
     } else {
         println!(
-            "  [!!] verification found problems: js_marker={} helper_js={} helper_css={} index_links={} css_rules={} exe_patches={}/{}",
+            "  [!!] verification found problems: js_marker={} helper_js={} helper_css={} index_links={} css_rules={} exe_patches={}/{} dll_patches={}/{} dll_signature_files={}",
             report.marker_in_js,
             report.helper_js,
             report.helper_css,
             report.index_links_helper,
             report.css_has_rules,
             report.exe_applied,
-            report.exe_total
+            report.exe_total,
+            report.dll.patches_applied,
+            report.dll.patches_total,
+            report.dll.signature_files.len()
         );
     }
     println!();
@@ -340,8 +384,11 @@ fn cmd_restore(cli: &Cli) -> Result<i32> {
         println!("Backup removed.");
     }
     println!("Restored {}", paths.spa().display());
-    if paths.exe().is_file() {
-        println!("Restored {}", paths.exe().display());
+    for name in ["Spotify.exe", "Spotify.dll", "chrome_elf.dll"] {
+        let path = paths.dir.join(name);
+        if paths.backup_of(name).is_file() && path.is_file() {
+            println!("Restored {}", path.display());
+        }
     }
     println!("Start Spotify to use the original client.");
     Ok(0)
@@ -431,6 +478,26 @@ fn print_status(st: &Status) {
     } else {
         println!("  exe       : Spotify.exe not found");
     }
+    if st.dll.found {
+        println!(
+            "  dll       : Spotify.dll {} · {} patches ({}/{}) · signatures pending: {}",
+            st.dll.arch,
+            if st.dll.healthy() {
+                "patched"
+            } else {
+                "not fully patched"
+            },
+            st.dll.patches_applied,
+            st.dll.patches_total,
+            if st.dll.signature_files.is_empty() {
+                "none".to_string()
+            } else {
+                st.dll.signature_files.join(", ")
+            }
+        );
+    } else {
+        println!("  dll       : Spotify.dll not found");
+    }
 }
 
 fn cmd_status(cli: &Cli) -> Result<i32> {
@@ -464,6 +531,24 @@ fn print_verify(v: &VerifyReport) {
         );
     } else {
         println!("  exe patches      : n/a (Spotify.exe not found)");
+    }
+    if v.dll.found {
+        println!(
+            "  dll patches      : {} ({}/{})",
+            mark(v.dll.patches_applied == v.dll.patches_total),
+            v.dll.patches_applied,
+            v.dll.patches_total
+        );
+        println!(
+            "  dll signatures   : {}",
+            if v.dll.signature_files.is_empty() {
+                "ok (removed from checked files)".to_string()
+            } else {
+                format!("FAIL (still signed: {})", v.dll.signature_files.join(", "))
+            }
+        );
+    } else {
+        println!("  dll patches      : n/a (Spotify.dll not found)");
     }
     if v.spotx_patched {
         println!("  spotx patch      : detected");
