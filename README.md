@@ -16,11 +16,18 @@ helper, and keeps a backup of the original so you can undo everything with one
 command. It's a single native binary with no PowerShell, no Node.js and no runtime
 dependencies.
 
+It is also built to live alongside **SpotX**: on a SpotX-patched client it rebuilds
+from SpotX's clean `Apps\xpui.bak` (falling back to patching on top without
+duplicating anything), and Windows users can patch or restore with SpotX-style
+one-click `.bat` launchers — `Spotrust.bat`, `Spotrust_Auto.bat`, `Uninstall.bat` —
+that always fetch and replace the newest release binary.
+
 <p align="center">
   <img src="https://img.shields.io/badge/Rust-1.x-fb923c?logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/Windows-macOS-Linux-7dd3fc" alt="Platforms">
+  <img src="https://img.shields.io/badge/Windows--macOS--Linux-7dd3fc" alt="Platforms">
   <img src="https://img.shields.io/badge/dependencies-zero-2dd4bf" alt="Zero dependencies">
   <img src="https://img.shields.io/badge/license-MIT-7dd3fc" alt="MIT">
+  <img src="https://img.shields.io/badge/SpotX-compatible-2dd4bf" alt="SpotX compatible">
   <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Latest release"></a>
   <a href="https://github.com/ImRutz/Spotrust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
 </p>
@@ -50,6 +57,9 @@ dependencies.
 - **One-command backup & restore** — `xpui.spa.spotrust.bak` is byte-for-byte the original
 - **Verify & status** — checks archive integrity, marker, helper files and `index.html` links after patching
 - **Idempotent** — running `patch` again restores the backup first and re-applies cleanly
+- **SpotX-friendly** — detects SpotX-patched clients, uses SpotX's clean `Apps\xpui.bak` as the base, and skips patches that are already applied instead of duplicating them
+- **One-click `.bat` launchers** — `Spotrust.bat`, `Spotrust_Auto.bat` and `Uninstall.bat` (modelled on SpotX's launchers) fetch the latest `spotrust.exe` from the release, replace the local copy and run it
+- **Safe failure** — a failed first patch rolls back: the backup is removed and `xpui.spa` is left untouched
 
 ## How it works
 

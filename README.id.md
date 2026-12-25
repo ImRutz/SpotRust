@@ -12,11 +12,14 @@
 
 Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambahkan patch ad-block dan perilaku premium ke JavaScript/CSS yang sudah diminifikasi, menyuntikkan helper runtime kecil, dan menyimpan cadangan file asli sehingga semuanya bisa dibatalkan dengan satu perintah. Ini satu binary native tanpa PowerShell, tanpa Node.js, dan tanpa dependensi runtime.
 
+Spotrust juga dirancang untuk berdampingan dengan **SpotX**: pada klien yang sudah ter-patch SpotX ia membangun ulang dari `Apps\xpui.bak` bersih milik SpotX (atau menambal di atasnya tanpa duplikasi bila file itu tidak ada), dan pengguna Windows bisa mem-patch atau me-restore lewat launcher `.bat` sekali klik bergaya SpotX — `Spotrust.bat`, `Spotrust_Auto.bat`, `Uninstall.bat` — yang selalu mengambil dan mengganti binary rilis terbaru.
+
 <p align="center">
   <img src="https://img.shields.io/badge/Rust-1.x-fb923c?logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/Windows-macOS-Linux-7dd3fc" alt="Platform">
+  <img src="https://img.shields.io/badge/Windows--macOS--Linux-7dd3fc" alt="Platform">
   <img src="https://img.shields.io/badge/tanpa-dependensi-2dd4bf" alt="Tanpa dependensi">
   <img src="https://img.shields.io/badge/lisensi-MIT-7dd3fc" alt="MIT">
+  <img src="https://img.shields.io/badge/SpotX-compatible-2dd4bf" alt="SpotX compatible">
   <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Rilis terbaru"></a>
   <a href="https://github.com/ImRutz/Spotrust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
 </p>
@@ -46,6 +49,9 @@ Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambah
 - **Backup & restore satu perintah** — `xpui.spa.spotrust.bak` identik byte-per-byte dengan file asli
 - **Verifikasi & status** — memeriksa integritas arsip, marker, file helper, dan tautan `index.html` setelah patching
 - **Idempoten** — menjalankan `patch` lagi akan memulihkan backup terlebih dahulu lalu menerapkan ulang patch dengan bersih
+- **Ramah SpotX** — mendeteksi klien yang ter-patch SpotX, memakai `Apps\xpui.bak` bersih milik SpotX sebagai basis, dan melewati patch yang sudah terpasang alih-alih menduplikasinya
+- **Launcher `.bat` sekali klik** — `Spotrust.bat`, `Spotrust_Auto.bat`, dan `Uninstall.bat` (meniru launcher SpotX) mengambil `spotrust.exe` terbaru dari rilis, mengganti salinan lokal, lalu menjalankannya
+- **Gagal dengan aman** — patch pertama yang gagal di-rollback: backup dihapus dan `xpui.spa` dibiarkan utuh
 
 ## Cara kerja
 
