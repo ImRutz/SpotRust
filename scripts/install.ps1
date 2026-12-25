@@ -15,10 +15,10 @@
 
     Run as a file to pass options:
 
-        .\install.ps1 -Version v0.1.5 -InstallDir "D:\Tools\Spotrust" -NoPath
+        .\install.ps1 -Version v0.2.0 -InstallDir "D:\Tools\Spotrust" -NoPath
 
 .PARAMETER Version
-    Release tag to install (for example v0.1.5). Default: latest.
+    Release tag to install (for example v0.2.0). Default: latest.
 
 .PARAMETER InstallDir
     Destination folder. Default: %LOCALAPPDATA%\Programs\Spotrust.

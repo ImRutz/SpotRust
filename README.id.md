@@ -10,7 +10,7 @@
 
 **Patcher ad-block bergaya SpotX untuk klien desktop Spotify — ditulis dalam Rust.**
 
-Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambahkan patch ad-block dan perilaku premium ke JavaScript/CSS yang sudah diminifikasi, menyuntikkan helper runtime kecil, dan menyimpan cadangan file asli sehingga semuanya bisa dibatalkan dengan satu perintah.
+Spotrust mem-patch bundle `xpui.spa`, `Spotify.exe`, dan `Spotify.dll` milik Spotify langsung di disk: ia menambahkan patch ad-block dan perilaku premium ke JavaScript/CSS yang sudah diminifikasi, menerapkan patch binary serta patch DLL semantik bergaya SpotX untuk menghentikan permintaan slot iklan, menyuntikkan helper runtime kecil, dan menyimpan cadangan file asli sehingga semuanya bisa dibatalkan dengan satu perintah. Spotrust menangani kedua generasi klien: build klasik single-bundle (seperti 1.2.63.394) dan build modern split-layout (1.2.64+ hingga 1.3.14.3042).
 
 Spotrust juga dirancang untuk berdampingan dengan **SpotX**: pada klien yang sudah ter-patch SpotX ia membangun ulang dari `Apps\xpui.bak` bersih milik SpotX (atau menambal di atasnya tanpa duplikasi bila file itu tidak ada), dan pengguna Windows bisa mem-patch atau me-restore lewat launcher `.bat` sekali klik bergaya SpotX — `Spotrust.bat`, `Spotrust_Auto.bat`, `Uninstall.bat` — yang selalu mengambil dan mengganti binary rilis terbaru dan, di PC yang belum punya Spotify, memasang build Spotify yang diketahui cocok terlebih dahulu.
 
@@ -40,18 +40,20 @@ Spotrust juga dirancang untuk berdampingan dengan **SpotX**: pada klien yang sud
 
 ## Fitur
 
-- **Spotify bebas iklan** — iklan banner, iklan beranda, dan slot iklan audio di-patch agar hilang (rewrite JS/CSS plus patch binary native pada `Spotify.exe`)
-- **Patch binary native** — 5 patch in-place berukuran tetap pada `Spotify.exe` menonaktifkan deskriptor slot iklan, endpoint telemetri iklan, dan auto-updater (backup: `Spotify.exe.spotrust.bak`)
+- **Spotify bebas iklan** — iklan banner, iklan beranda, dan slot iklan audio di-patch agar hilang (rewrite JS/CSS, patch binary native, dan patch DLL semantik bergaya SpotX)
+- **Patch binary native** — 5 patch in-place berukuran tetap pada `Spotify.exe` build klasik (2 pada `Spotify.dll` untuk build modern) menonaktifkan deskriptor slot iklan, endpoint telemetri iklan, dan auto-updater (backup: `Spotify.exe.spotrust.bak` / `Spotify.dll.spotrust.bak`)
+- **Lapisan `Spotify.dll` (build modern)** — lima patch semantik x64 dari lapisan baru SpotX: pengecekan tanda tangan direset, slot iklan diblokir, serta music-ads inserter dan setting/cutoff crossfade di-patch; tanda tangan Authenticode dihapus dari `Spotify.dll`, `Spotify.exe`, dan `chrome_elf.dll`
+- **Dukungan split-layout modern** — pada Spotify 1.2.64+ (`xpui-snapshot.js`) tabel modul webpack dilipat dari `v8_context_snapshot.bin` kembali ke `xpui.js` di memori sebelum patching, sehingga set patch klasik tetap bekerja; arsip split asli tetap bisa di-restore byte-per-byte
 - **Status mirip premium** — override product state membuka perilaku katalog premium
 - **UI upgrade disembunyikan** — tombol dan entri menu "Upgrade to Premium" menghilang
 - **Tanpa telemetri / logging** — pelaporan Sentry dan endpoint logging dinetralkan
 - **Pembersihan beranda (opsional)** — `--hide-podcasts` menyembunyikan rak podcast, episode, dan audiobook di Beranda
 - **Override cache** — `--cache-limit <MB>` menaikkan batas cache penyimpanan offline Spotify (500–20000 MB)
-- **Backup & restore satu perintah** — `xpui.spa.spotrust.bak` dan `Spotify.exe.spotrust.bak` identik byte-per-byte dengan file aslinya
-- **Verifikasi & status** — memeriksa integritas arsip, marker, file helper, tautan `index.html`, dan patch binary `Spotify.exe` setelah patching
+- **Backup & restore satu perintah** — `xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`, `Spotify.dll.spotrust.bak`, dan `chrome_elf.dll.spotrust.bak` identik byte-per-byte dengan file aslinya
+- **Verifikasi & status** — memeriksa integritas arsip, marker, file helper, tautan `index.html`, patch binary, dan lapisan `Spotify.dll` (patch + tanda tangan) setelah patching
 - **Idempoten** — menjalankan `patch` lagi akan memulihkan backup terlebih dahulu lalu menerapkan ulang patch dengan bersih
 - **Ramah SpotX** — mendeteksi klien yang ter-patch SpotX, memakai `Apps\xpui.bak` bersih milik SpotX sebagai basis, dan melewati patch yang sudah terpasang alih-alih menduplikasinya
-- **Launcher `.bat` sekali klik** — `Spotrust.bat`, `Spotrust_Auto.bat`, dan `Uninstall.bat` (meniru launcher SpotX) mengambil `spotrust.exe` terbaru dari rilis, mengganti salinan lokal, memasang Spotify dulu bila belum ada, lalu menjalankannya
+- **Launcher `.bat` sekali klik** — `Spotrust.bat`, `Spotrust_Auto.bat`, dan `Uninstall.bat` (meniru launcher SpotX) mengambil `spotrust.exe` terbaru dari rilis, mengganti salinan lokal, memastikan build Spotify yang bisa di-patch tersedia (memasang 1.2.63.394 bila belum ada atau build klasiknya tidak didukung; klien split-layout modern dibiarkan apa adanya), lalu menjalankannya
 - **Gagal dengan aman** — patch pertama yang gagal di-rollback: backup dihapus dan `xpui.spa` dibiarkan utuh
 
 ## Cara kerja
@@ -60,10 +62,12 @@ Spotify mengirim UI-nya sebagai arsip ZIP (`xpui.spa`) yang berisi `xpui.js`, `x
 
 1. Mencari instalasi Spotify (`%APPDATA%\Spotify` secara default, atau `--path <dir>`).
 2. Membaca `Apps\xpui.spa` dan menyimpan backup sebagai `Apps\xpui.spa.spotrust.bak` (hanya sekali, tidak pernah ditimpa oleh file yang sudah di-patch).
-3. Menerapkan patch regex ke file `xpui.js` / `xpui.css` yang sudah didekompresi (pola tertanam dari `data/patches.json` saat build).
-4. Menyuntikkan `spotrust/spotrust.js` dan `spotrust/spotrust.css` ke dalam arsip dan menambahkan tag `<link>`/`<script>`-nya ke `index.html`.
-5. Menulis arsip secara atomik (file sementara + rename) lalu memverifikasi hasilnya.
-6. Menerapkan patch binary berukuran tetap pada `Spotify.exe` di tempat (file asli disimpan sekali sebagai `Spotify.exe.spotrust.bak`), lalu memverifikasi arsip dan executable sekaligus.
+3. Pada build split-layout modern, melipat tabel modul webpack dari `v8_context_snapshot.bin` (UTF-16LE) ke depan `xpui-snapshot.js` untuk membentuk `xpui.js` di memori, mengganti nama `xpui-snapshot.css` menjadi `xpui.css`, dan menulis ulang referensi di `index.html`.
+4. Menerapkan patch regex ke file `xpui.js` / `xpui.css` yang sudah didekompresi (pola tertanam dari `data/patches.json` saat build).
+5. Menyuntikkan `spotrust/spotrust.js` dan `spotrust/spotrust.css` ke dalam arsip dan menambahkan tag `<link>`/`<script>`-nya ke `index.html`.
+6. Menulis arsip secara atomik (file sementara + rename).
+7. Menerapkan patch `others.binary` di tempat: kelimanya ke `Spotify.exe` build klasik, atau subset yang valid untuk versinya (`block_update`, `block_gabo`) ke `Spotify.dll` bila build memilikinya (file asli disimpan sekali sebagai `<file>.spotrust.bak`).
+8. Pada build dengan `Spotify.dll` x64, menerapkan patch DLL semantik, menolkan entri certificate table pada `Spotify.dll`, `Spotify.exe`, dan `chrome_elf.dll`, lalu memverifikasi arsip, binary, dan lapisan DLL sekaligus.
 
 Helper `spotrust/spotrust.js` yang disuntikkan itulah yang berjalan saat runtime: ia menyembunyikan slot iklan di `/`, menghapus dialog upsell premium, dan (dengan `--hide-podcasts`) menyembunyikan rak podcast, episode, dan audiobook di tampilan Beranda.
 
@@ -88,11 +92,15 @@ Helper `spotrust/spotrust.js` yang disuntikkan itulah yang berjalan saat runtime
 | `others.ForcedExp` | Nilai eksperimen paksa (override remote config) |
 | `xpui.css` additions | Menyembunyikan subfeed / panah carousel dan memperbaiki offset scrollbar |
 
-### Patch binary pada `Spotify.exe`
+### Patch binary pada `Spotify.exe` / `Spotify.dll`
 
-Iklan audio bukan sekadar urusan UI: executable-nya sendiri membawa deskriptor slot
-iklan yang memintanya. Spotrust menulis ulang bagian itu di tempat dengan ukuran file
-tetap sama (hanya 13 byte yang berubah pada build 1.2.63.394) sehingga image PE tetap valid:
+Iklan audio bukan sekadar urusan UI: binary klien membawa deskriptor slot iklan yang
+memintanya. Spotrust menulis ulang bagian itu di tempat dengan ukuran file tetap sama
+(hanya 13 byte yang berubah pada `Spotify.exe` klasik 1.2.63.394) sehingga image PE tetap
+valid. Build klasik mendapat kelimanya di `Spotify.exe`; build modern (Spotify 1.2.70+
+yang menyertakan `Spotify.dll`) mendapat `block_update` dan `block_gabo` di `Spotify.dll`,
+sesuai rentang versi SpotX (rewrite `slots`/`payload` dihentikan setelah 1.2.93 karena
+digantikan patch DLL semantik di bawah):
 
 | Patch | Apa yang diubah |
 |-------|-----------------|
@@ -106,6 +114,29 @@ Setiap patch binary diperiksa dengan cara yang sama seperti patch JS: bila polan
 ada di executable tersebut ia dilaporkan dilewati, dan bila byte targetnya sudah ada ia
 dilaporkan sudah diterapkan. Patch binary yang akan mengubah ukuran file ditolak alih-alih
 menulis executable yang rusak.
+
+### Patch semantik pada `Spotify.dll` (build modern)
+
+Spotify 1.2.64+ memblokir iklan audio di kode native, sehingga SpotX menambah lapisan binary
+kedua yang mengubah instruksi x64 di dalam `Spotify.dll`. Spotrust mem-port lapisan itu: situs
+patch ditemukan lewat pemindaian section PE plus pola byte bermasker dan referensi string
+setting (tanpa offset file yang di-hard-code), jadi kelima patch yang sama ditemukan di setiap
+build yang didukung, dan setiap edit menjaga panjang file.
+
+| Patch | Apa yang diubah |
+|-------|-----------------|
+| `reset_dll_sign` | Menolkan entri certificate table PE pada `Spotify.dll`, `Spotify.exe`, dan `chrome_elf.dll`, menonaktifkan pengecekan tanda tangan Authenticode (SpotX `Reset-Dll-Sign` + `Remove-Signature-FromFiles`) |
+| `block_slots` | Mem-patch mapper block-slots di `Spotify.dll` agar slot iklan tetap diblokir (SpotX `Set-BlockSlotsBinaryPatch`) |
+| `crossfade_music_ads` | Mem-patch call site music-ads inserter (SpotX `Find-MusicAdsInserterPatchLocation`) |
+| `crossfade_setting` | Mem-patch pasangan accessor setting playback crossfade (SpotX `Set-CrossfadeEnabledBinaryPatch`) |
+| `crossfade_cutoff` | Mem-patch pengecekan setting cutoff crossfade |
+
+Pada Spotify 1.3.14.3042 kelima situs ditemukan di offset file `0xE6FA8`, `0x11FC0A9`,
+`0x197B200`, `0xAA32FF`, dan `0xC44376` - sama dengan offset yang dilaporkan locator SpotX
+sendiri. Backup-nya `Spotify.dll.spotrust.bak` dan `chrome_elf.dll.spotrust.bak`;
+`Spotify.exe` memakai bersama `Spotify.exe.spotrust.bak` dengan lapisan exe. `status` dan
+`verify` melaporkan `dll patches` dan `dll signatures`, dan `verify` gagal bila ada patch
+DLL atau penghapusan tanda tangan yang belum diterapkan.
 
 Patch **dibatasi versi berdasarkan konten, bukan berdasarkan nomor versi**: setiap patch lebih dulu mencari substring literal di bundle dan dilewati (serta dilaporkan sebagai skipped) bila build tersebut tidak memuatnya, sehingga versi Spotify yang lebih baru atau lebih lama tetap berfungsi selama kode di sekitar target masih cocok.
 
@@ -130,7 +161,7 @@ menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi 
 sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.1.5 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.2.0 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
@@ -156,10 +187,12 @@ setiap kali dijalankan. Flag diatur pada baris `set "PARAM=..."` di bagian atas 
 - **Spotify belum ada** (`%APPDATA%\Spotify\Apps\xpui.spa` tidak ditemukan): launcher mengunduh lalu memasang **Spotify 1.2.63.394** secara senyap -
   build single-bundle (`xpui.js`) terbaru yang cocok dengan definisi patch bawaan - dari mirror installer LoaderSpot/SpotX
   (fallback ke `SpotifySetup.exe` resmi), menunggu klien muncul, lalu melanjutkan patch.
-- **Versi Spotify yang terpasang berbeda** (misalnya build split-layout 1.3.x yang belum bisa di-patch Spotrust): launcher
-  menutup Spotify, memindahkan `%APPDATA%\Spotify` ke `%APPDATA%\Spotify.spotrust-old`, memasang 1.2.63.394, lalu menyalin
-  kembali folder `Users` dan file `prefs` Anda, jadi login tetap tersimpan. Mencampur file dari dua build itulah yang membuat
-  Spotify yang di-patch crash, karena itu folder lama dipindahkan, bukan ditimpa di tempat.
+- **Build split-layout modern terpasang** (1.2.64+ dengan `xpui-snapshot.js`, misalnya 1.3.14.3042): launcher membiarkannya
+  apa adanya (arsip split, atau backup `xpui.spa.spotrust.bak`-nya setelah Spotrust melipatnya) dan langsung menjalankan patch.
+- **Build klasik lain yang berbeda terpasang** (build single-bundle lama selain 1.2.63.394): launcher menutup Spotify,
+  memindahkan `%APPDATA%\Spotify` ke `%APPDATA%\Spotify.spotrust-old`, memasang 1.2.63.394, lalu menyalin kembali folder
+  `Users` dan file `prefs` Anda, jadi login tetap tersimpan. Mencampur file dari dua build itulah yang membuat Spotify yang
+  di-patch crash, karena itu folder lama dipindahkan, bukan ditimpa di tempat.
 - **Spotify 1.2.63.394 sudah terpasang**: tidak ada yang diunduh; launcher langsung menjalankan patch.
 
 Sakelarnya adalah baris `set "GETSPOTIFY=1"` di bagian atas file; ubah ke `0` untuk mematikan instal otomatis.
@@ -169,14 +202,14 @@ ke setiap `.bat` sebagai base64, jadi tiap launcher tetap satu file mandiri.
 
 ### Paket container (GitHub Packages)
 
-Isi rilis yang sama (`spotrust.exe`, `install.ps1`, kedua README, `LICENSE`) juga dipublikasikan sebagai paket
+Isi rilis yang sama (`spotrust.exe`, `install.ps1`, ketiga launcher `.bat`, kedua README, `LICENSE`) juga dipublikasikan sebagai paket
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.5 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.2.0 -o spotrust
 ```
 
-Tag: `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.1.5`, `latest` — halaman paket:
+Tag: `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.0`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
@@ -250,7 +283,7 @@ Spotify yang sedang berjalan ditutup sebelum patching agar arsip tidak terkunci;
 ### Restore
 
 ```powershell
-spotrust restore                 # kembalikan xpui.spa dan Spotify.exe asli (backup tetap disimpan)
+spotrust restore                 # kembalikan xpui.spa, Spotify.exe, Spotify.dll, dan chrome_elf.dll asli (backup tetap disimpan)
 spotrust restore --remove-backup # sekaligus hapus backup setelahnya
 ```
 
@@ -266,16 +299,16 @@ Kode keluar: `0` sukses, `1` error runtime (Spotify tidak ditemukan, patch gagal
 
 ## Keamanan
 
-- Backup dibuat sekali dari `xpui.spa` (dan `Spotify.exe`) murni dan tidak pernah ditimpa selama masih ada; `patch` selalu memulihkannya sebelum menerapkan patch lagi.
+- Backup dibuat sekali dari `xpui.spa` (dan `Spotify.exe`, `Spotify.dll`, `chrome_elf.dll`) murni dan tidak pernah ditimpa selama masih ada; `patch` selalu memulihkannya sebelum menerapkan patch lagi.
 - `restore` mengembalikan byte asli persis seperti semula (diverifikasi oleh test).
 - Jika Spotify update dan mengganti `xpui.spa`, `status` menampilkan `not patched (backup ready)` — jalankan `spotrust patch` lagi setelah update.
-- Hanya `Apps\xpui.spa` dan `Spotify.exe` yang diubah; backup-nya ada tepat di sebelahnya (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`). Tanpa pengaturan, panggilan jaringan, atau proses latar belakang.
+- Hanya `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll`, dan `chrome_elf.dll` yang diubah; backup-nya ada tepat di sebelahnya (`Apps\xpui.spa.spotrust.bak`, `Spotify.exe.spotrust.bak`, `Spotify.dll.spotrust.bak`, `chrome_elf.dll.spotrust.bak`). Tanpa pengaturan, panggilan jaringan, atau proses latar belakang.
 - Sudah ter-patch dengan [SpotX](https://github.com/SpotX-Official/SpotX)? SpotX menyimpan klien asli yang belum tersentuh sebagai `Apps\xpui.bak`. Jika `spotrust status` melihat `xpui.spa` ter-patch SpotX di samping `xpui.bak` yang bersih, `spotrust patch` memakai arsip asli itu sebagai basis (dan mencadangkannya sebagai `xpui.spa.spotrust.bak`) alih-alih menumpuk di atas hasil edit SpotX, sehingga hasilnya patch Spotrust yang bersih. Tanpa `xpui.bak` yang bersih, Spotrust kembali menambal di atasnya dan melaporkan patch yang sudah ada tanpa menduplikasinya.
 
 ## Pengembangan
 
 ```powershell
-cargo test                               # 19 test (7 unit + 12 integrasi CLI)
+cargo test                               # 26 test (13 unit + 13 integrasi CLI)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
@@ -285,6 +318,10 @@ src/
   main.rs          CLI: parsing argumen, prompt konfirmasi, perintah
   lib.rs           API tingkat tinggi patch / restore / status / verify
   patch.rs         mesin patch, injeksi CSS/HTML, konfigurasi helper
+  split.rs         bootstrap split-layout: tabel modul dari v8_context_snapshot.bin -> xpui.js
+  binpatch.rs      patch others.binary untuk Spotify.exe / Spotify.dll
+  dllpatch.rs      patch semantik Spotify.dll + penghapusan tanda tangan Authenticode
+  pe.rs            pembaca PE minimal (section, pemetaan RVA) + scanner byte
   rewriter.rs      penggantian regex dengan template $1/$&/$$
   backup.rs        deteksi status backup, penulisan atomik, restore
   paths.rs         resolusi dan validasi direktori Spotify
@@ -297,11 +334,14 @@ scripts/launcher.ps1  isi PowerShell bersama untuk ketiga launcher .bat
 tools/gen_patches.py  me-generate ulang src/patches_data.rs dari data/patches.json
 tools/make_bats.py    menanamkan scripts/launcher.ps1 ke Spotrust.bat / Spotrust_Auto.bat / Uninstall.bat
 tests/cli.rs       test end-to-end terhadap binary terpasang dan arsip sintetis
+examples/dllprobe.rs  probe dev: locate/apply/inspect/restore lapisan DLL pada satu folder
 ```
 
 Pola JavaScript di `data/patches.json` berasal dari [SpotX-Official/SpotX](https://github.com/SpotX-Official/SpotX) (MIT); Spotrust mengimplementasikan ulang patcher-nya sendiri dalam Rust dan mempertahankan semantik patch yang sama. Tidak berafiliasi dengan Spotify atau SpotX.
 
-Diuji terhadap Spotify 1.2.63.394 di Windows (build single-bundle klasik): 13 grup patch diterapkan (termasuk kedua patch playlist bersponsor pada `xpui-routes-playlist.js` dan `playlist-leavebehinds.js`), 3 grup yang dibatasi versi dilewati, `xpui.js` beserta dua chunk playlist ter-patch lolos parsing `node --check`, `verify` melaporkan sehat. Build yang memecah UI menjadi banyak chunk (`xpui-snapshot.js`, mis. Spotify 1.2.64+/1.2.99/1.3.14) belum dicocokkan oleh definisi patch saat ini - karena itu launcher memasang build 1.2.63.394 yang sudah terbukti.
+Diuji terhadap Spotify 1.2.63.394 di Windows (build single-bundle klasik): 13 grup patch diterapkan (termasuk kedua patch playlist bersponsor pada `xpui-routes-playlist.js` dan `playlist-leavebehinds.js`), 3 grup yang dibatasi versi dilewati, 5/5 patch `others.binary` pada `Spotify.exe`, `xpui.js` beserta dua chunk playlist ter-patch lolos parsing `node --check`, `verify` melaporkan sehat, dan `restore` mengembalikan setiap file byte-per-byte.
+
+Diuji terhadap Spotify 1.3.14.3042 di Windows (build split-layout modern): tabel modul dilipat dari `v8_context_snapshot.bin` menjadi `xpui.js` 8,9 MB, 9 grup JS diterapkan (7 grup content-gated tidak ada di build ini, mis. `free.playlistsponsor` yang dihentikan SpotX setelah 1.2.77), `xpui.js` gabungan lolos `node --check`, `Spotify.dll` mendapat 2/2 patch `others.binary` + 5/5 patch DLL semantik, tanda tangan dihapus dari `Spotify.dll`, `Spotify.exe`, dan `chrome_elf.dll`, `verify` melaporkan sehat, dan `restore` mengembalikan `xpui.spa`, `Spotify.exe`, `Spotify.dll`, serta `chrome_elf.dll` byte-per-byte.
 
 ## Lisensi
 

@@ -4,7 +4,9 @@
 #   URL          release download URL for spotrust.exe
 #   DIR / EXE    install folder and path of spotrust.exe
 #   CMD, PARAM   subcommand and flags passed to spotrust
-#   GETSPOTIFY   1 = make sure the pinned Spotify build is installed before patching
+#   GETSPOTIFY   1 = make sure a patchable Spotify build is installed before patching
+#                    (missing -> install pinned 1.2.63.394; other classic build -> replace
+#                    with pinned; modern split-layout client -> kept as-is)
 #
 # The launchers are generated from this file by tools/make_bats.py (the script is
 # embedded in each .bat as a base64 -EncodedCommand, so the .bat stays standalone).
