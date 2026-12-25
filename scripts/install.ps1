@@ -9,7 +9,7 @@
         irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
 
     What it does:
-      1. downloads spotrust.exe from the latest GitHub release (or a pinned version),
+      1. downloads spotrust.exe from the GHCR OCI package (or a pinned version),
       2. checks that the downloaded binary actually runs,
       3. installs it to %LOCALAPPDATA%\Programs\Spotrust,
       4. adds that folder to your user PATH (and the current session),
@@ -104,6 +104,21 @@ function Test-SplitClient {
     return (Test-SplitSpa (Join-Path $AppDir "Apps\xpui.spa.spotrust.bak"))
 }
 
+function Save-GhcrAsset {
+    param([string]$Ref, [string]$Asset, [string]$OutFile)
+    # Pull a file layer straight from the public GHCR OCI package (no oras/docker needed).
+    $repo = "imrutz/spotrust"
+    $token = (Invoke-RestMethod -UseBasicParsing -Uri ("https://ghcr.io/token?service=ghcr.io&scope=repository:" + $repo + ":pull")).token
+    $headers = @{ Authorization = "Bearer " + $token; Accept = "application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/json" }
+    $man = Invoke-RestMethod -UseBasicParsing -Uri ("https://ghcr.io/v2/" + $repo + "/manifests/" + $Ref) -Headers $headers
+    if ($man.manifests) {
+        $man = Invoke-RestMethod -UseBasicParsing -Uri ("https://ghcr.io/v2/" + $repo + "/manifests/" + $man.manifests[0].digest) -Headers $headers
+    }
+    $layer = @($man.layers) | Where-Object { $_.annotations.'org.opencontainers.image.title' -eq $Asset } | Select-Object -First 1
+    if (-not $layer) { throw ("asset " + $Asset + " not found in ghcr.io/" + $repo + ":" + $Ref) }
+    Invoke-WebRequest -UseBasicParsing -Uri ("https://ghcr.io/v2/" + $repo + "/blobs/" + $layer.digest) -Headers @{ Authorization = "Bearer " + $token } -OutFile $OutFile
+}
+
 function Stop-Spotify {
     Get-Process -Name "Spotify" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
@@ -138,21 +153,15 @@ function Install-Spotify {
 
 $repo = "ImRutz/Spotrust"
 $asset = "spotrust.exe"
-
-if ($Version -and ($Version -ne "latest")) {
-    $tag = "v" + $Version.TrimStart("v")
-    $url = "https://github.com/$repo/releases/download/$tag/$asset"
-    $label = $tag
-} else {
-    $url = "https://github.com/$repo/releases/latest/download/$asset"
-    $label = "latest"
-}
+$ref = if ($Version -and ($Version -ne "latest")) { $Version.TrimStart("v") } else { "latest" }
+$label = if ($ref -eq "latest") { "latest" } else { "v" + $ref }
+$ghcr = "ghcr.io/imrutz/spotrust:" + $ref
 
 Write-Host ""
 Write-Host "  Spotrust installer (all-in-one)" -ForegroundColor Cyan
 Write-Host "  --------------------------------"
 Write-Host "  release : $label"
-Write-Host "  source  : $url"
+Write-Host "  source  : $ghcr ($asset)"
 
 if (-not (Test-Path -LiteralPath $InstallDir)) {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
@@ -163,9 +172,15 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("spotrust-" + [Guid]::NewGuid().ToS
 
 Write-Host "  download: " -NoNewline
 try {
-    Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+    Save-GhcrAsset -Ref $ref -Asset $asset -OutFile $tmp
 } catch {
-    throw "Could not download $url - $($_.Exception.Message)"
+    $ghcrError = $_.Exception.Message
+    $fallback = if ($ref -eq "latest") { "https://github.com/$repo/releases/latest/download/$asset" } else { "https://github.com/$repo/releases/download/v$ref/$asset" }
+    try {
+        Invoke-WebRequest -Uri $fallback -OutFile $tmp -UseBasicParsing
+    } catch {
+        throw "Could not download $asset from $ghcr ($ghcrError) or $fallback - $($_.Exception.Message)"
+    }
 }
 $sizeMb = [Math]::Round((Get-Item -LiteralPath $tmp).Length / 1MB, 2)
 Write-Host "ok ($sizeMb MB)"

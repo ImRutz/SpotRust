@@ -43,7 +43,7 @@ Options when run as a file: `-Version <tag>`, `-InstallDir <dir>`, `-NoPath`, `-
 
 | File | What it does |
 |------|--------------|
-| `Spotrust.bat` | Updates `spotrust.exe` from the latest release, ensures a patchable Spotify client, then runs `patch` (asks y/N) |
+| `Spotrust.bat` | Updates `spotrust.exe` from GHCR, ensures a patchable Spotify client, then runs `patch` (asks y/N) |
 | `Spotrust_Auto.bat` | Same, unattended (`patch -y`) |
 | `Uninstall.bat` | Restores the original files and removes the backup + auto-patch task |
 
@@ -55,10 +55,13 @@ line at the top (`GETSPOTIFY=0` disables the Spotify install step).
 ### Container package (GHCR)
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.3.0 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.1 -o spotrust
 ```
 
-Tags: `0.3.0`, `v0.3.0`, `latest` (older tags available) —
+The binary lives in GHCR (`spotrust.exe` layer); the installer and launchers fetch it from
+there automatically (no `oras`/Docker needed for them). Release pages only host the installer,
+launchers and source archives.
+Tags: `0.3.1`, `v0.3.1`, `latest` (older tags available) —
 [package page](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source

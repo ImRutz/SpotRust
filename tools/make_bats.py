@@ -4,7 +4,7 @@
 The PowerShell body lives in scripts/launcher.ps1. It is embedded at the end of
 every .bat as base64 (UTF-8) after a marker line, and the .bat's PowerShell
 loader reads the .bat back, decodes and runs it. Each launcher stays a single
-standalone file (it still only downloads the release spotrust.exe at run time).
+standalone file (it still only downloads spotrust.exe from GHCR at run time).
 
 Run from the repository root:  python tools/make_bats.py
 """
@@ -46,13 +46,15 @@ set "CMD={cmd}"
 ::     when a different Spotify build the patches do not match is installed.
 set "GETSPOTIFY={getspotify}"
 
-:: Always fetch the newest release binary and replace the installed copy.
-set "URL=https://github.com/ImRutz/Spotrust/releases/latest/download/spotrust.exe"
+:: Always fetch the newest binary from GHCR and replace the installed copy.
+:: REF = GHCR tag (latest / 0.3.1 / ...); URL is an optional direct-download override.
+set "REF=latest"
+set "URL="
 set "DIR=%LOCALAPPDATA%\\Programs\\Spotrust"
 set "EXE=%DIR%\\spotrust.exe"
 
 echo.
-echo   Spotrust - fetching the latest release binary...
+echo   Spotrust - fetching the latest binary...
 :: The PowerShell body is scripts/launcher.ps1, stored as base64 after the
 :: "{marker}" line at the end of this file. Edit scripts/launcher.ps1 and run
 :: "python tools/make_bats.py" to regenerate the .bat files.

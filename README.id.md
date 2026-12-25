@@ -44,7 +44,7 @@ Opsi bila dijalankan sebagai file: `-Version <tag>`, `-InstallDir <dir>`, `-NoPa
 
 | File | Fungsinya |
 |------|-----------|
-| `Spotrust.bat` | Perbarui `spotrust.exe` dari rilis terbaru, pastikan klien Spotify bisa di-patch, lalu jalankan `patch` (tanya y/N) |
+| `Spotrust.bat` | Perbarui `spotrust.exe` dari GHCR, pastikan klien Spotify bisa di-patch, lalu jalankan `patch` (tanya y/N) |
 | `Spotrust_Auto.bat` | Sama, tanpa interaksi (`patch -y`) |
 | `Uninstall.bat` | Kembalikan file asli, hapus backup dan task auto-patch |
 
@@ -56,10 +56,12 @@ apa adanya; build klasik lain → dipindahkan ke `%APPDATA%\Spotify.spotrust-old
 ### Paket container (GHCR)
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.3.0 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.1 -o spotrust
 ```
 
-Tag: `0.3.0`, `v0.3.0`, `latest` (tag lama tetap tersedia) —
+Binary tersedia di GHCR (layer `spotrust.exe`); installer dan launcher mengambilnya otomatis
+dari sana (tanpa perlu `oras`/Docker). Halaman rilis hanya berisi installer, launcher, dan arsip source.
+Tag: `0.3.1`, `v0.3.1`, `latest` (tag lama tetap tersedia) —
 [halaman paket](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source

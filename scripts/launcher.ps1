@@ -1,7 +1,8 @@
 # Spotrust launcher - shared PowerShell logic behind Spotrust.bat, Spotrust_Auto.bat and Uninstall.bat.
 #
 # The .bat wrappers set these environment variables and then run this script:
-#   URL          release download URL for spotrust.exe
+#   REF          GHCR tag to fetch spotrust.exe from (default: latest)
+#   URL          optional direct download URL override for spotrust.exe (e.g. file:// for tests)
 #   DIR / EXE    install folder and path of spotrust.exe
 #   CMD, PARAM   subcommand and flags passed to spotrust
 #   GETSPOTIFY   1 = make sure a patchable Spotify build is installed before patching
@@ -56,6 +57,21 @@ function Test-SplitClient {
     return (Test-SplitSpa $bak)
 }
 
+function Save-GhcrAsset {
+    param([string]$Ref, [string]$Asset, [string]$OutFile)
+    # Pull a file layer straight from the public GHCR OCI package (no oras/docker needed).
+    $repo = 'imrutz/spotrust'
+    $token = (Invoke-RestMethod -UseBasicParsing -Uri ('https://ghcr.io/token?service=ghcr.io&scope=repository:' + $repo + ':pull')).token
+    $headers = @{ Authorization = 'Bearer ' + $token; Accept = 'application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/json' }
+    $man = Invoke-RestMethod -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/manifests/' + $Ref) -Headers $headers
+    if ($man.manifests) {
+        $man = Invoke-RestMethod -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/manifests/' + $man.manifests[0].digest) -Headers $headers
+    }
+    $layer = @($man.layers) | Where-Object { $_.annotations.'org.opencontainers.image.title' -eq $Asset } | Select-Object -First 1
+    if (-not $layer) { throw ('asset ' + $Asset + ' not found in ghcr.io/' + $repo + ':' + $Ref) }
+    Invoke-WebRequest -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/blobs/' + $layer.digest) -Headers @{ Authorization = 'Bearer ' + $token } -OutFile $OutFile
+}
+
 function Stop-Spotify {
     Get-Process -Name 'Spotify' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
@@ -87,9 +103,21 @@ function Install-Spotify {
     Start-Sleep -Seconds 3
 }
 
-# 1. Always fetch the newest release binary and replace the installed copy.
+# 1. Always fetch the newest binary from GHCR (or the URL override) and replace the installed copy.
 New-Item -ItemType Directory -Force -Path $env:DIR | Out-Null
-Invoke-WebRequest -UseBasicParsing -Uri $env:URL -OutFile $env:EXE
+$tmp = Join-Path $env:TEMP ('spotrust-launcher-' + [Guid]::NewGuid().ToString('N') + '.exe')
+if ($env:URL) {
+    Invoke-WebRequest -UseBasicParsing -Uri $env:URL -OutFile $tmp
+} else {
+    $ref = if ($env:REF) { $env:REF } else { 'latest' }
+    try {
+        Save-GhcrAsset -Ref $ref -Asset 'spotrust.exe' -OutFile $tmp
+    } catch {
+        Write-Host ('  GHCR download failed (' + $_.Exception.Message + '), trying GitHub release...')
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ImRutz/Spotrust/releases/latest/download/spotrust.exe' -OutFile $tmp
+    }
+}
+Move-Item -LiteralPath $tmp -Destination $env:EXE -Force
 Write-Host ('  spotrust: ' + (Join-Path $env:DIR 'spotrust.exe') + ' (' + (& $env:EXE --version) + ')')
 
 # 2. Spotify client: install it when missing, or replace a build the patches do not match.

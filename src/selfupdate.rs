@@ -1,6 +1,6 @@
-//! Self-update: replaces the running `spotrust.exe` with the newest GitHub
-//! release. Networking is delegated to Windows PowerShell so the crate stays
-//! dependency-free.
+//! Self-update: replaces the running `spotrust.exe` with the newest binary from
+//! the GHCR OCI package (falling back to the GitHub release asset). Networking is
+//! delegated to Windows PowerShell so the crate stays dependency-free.
 
 use std::fs;
 use std::path::Path;
@@ -85,14 +85,28 @@ fn latest_tag() -> Result<String> {
     Ok(tag)
 }
 
-fn download(url: &str, dest: &Path) -> Result<()> {
-    let escaped = url.replace('\'', "''");
+fn download(tag: &str, dest: &Path) -> Result<()> {
+    let ref_name = tag.trim_start_matches('v').replace('\'', "''");
+    let tag_esc = tag.replace('\'', "''");
     let path = dest.display().to_string().replace('\'', "''");
-    let script = format!(
-        "$ErrorActionPreference='Stop'; \
-         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; \
-         Invoke-WebRequest -UseBasicParsing -UserAgent 'Mozilla/5.0' -Uri '{escaped}' -OutFile '{path}'"
-    );
+    let script = r##"$ErrorActionPreference='Stop';
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12;
+$dest = '__DEST__';
+try {
+  $repo = 'imrutz/spotrust';
+  $token = (Invoke-RestMethod -UseBasicParsing -Uri ('https://ghcr.io/token?service=ghcr.io&scope=repository:' + $repo + ':pull')).token;
+  $headers = @{ Authorization = 'Bearer ' + $token; Accept = 'application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/json' };
+  $man = Invoke-RestMethod -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/manifests/__REF__') -Headers $headers;
+  if ($man.manifests) { $man = Invoke-RestMethod -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/manifests/' + $man.manifests[0].digest) -Headers $headers }
+  $layer = @($man.layers) | Where-Object { $_.annotations.'org.opencontainers.image.title' -eq 'spotrust.exe' } | Select-Object -First 1;
+  if (-not $layer) { throw 'spotrust.exe layer not found' }
+  Invoke-WebRequest -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/blobs/' + $layer.digest) -Headers @{ Authorization = 'Bearer ' + $token } -OutFile $dest
+} catch {
+  Invoke-WebRequest -UseBasicParsing -UserAgent 'Mozilla/5.0' -Uri ('https://github.com/ImRutz/Spotrust/releases/download/__TAG__/spotrust.exe') -OutFile $dest
+}"##
+    .replace("__REF__", &ref_name)
+    .replace("__TAG__", &tag_esc)
+    .replace("__DEST__", &path);
     run_powershell(&script)?;
     Ok(())
 }
@@ -117,7 +131,7 @@ pub fn self_update() -> Result<String> {
             .map(|d| d.as_millis())
             .unwrap_or(0)
     ));
-    download(RELEASE_EXE_URL, &tmp)?;
+    download(&tag, &tmp)?;
 
     // Make sure the download is a working Spotrust before touching the current exe.
     let probe = Command::new(&tmp).arg("version").output();
