@@ -1,0 +1,19 @@
+/* Spotrust helper styles — injected into Spotify's xpui.spa by `spotrust patch`. */
+[data-spotrust-hidden="1"],
+[data-spotrust-podcast-hidden="1"] {
+  display: none !important;
+}
+
+[data-testid="ad-slot"],
+[data-testid="ad-banner"],
+[data-testid="advertisement"],
+[data-testid="home-ad-slot"],
+[data-testid="ad-container"],
+[data-testid="leaderboard-ad"],
+[aria-label="Advertisement"],
+.ad-slot,
+iframe[src*="ads."],
+iframe[src*="doubleclick"],
+iframe[src*="googlesyndication"] {
+  display: none !important;
+}

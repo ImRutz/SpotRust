@@ -1,0 +1,205 @@
+# Spotrust
+
+**SpotX-style ad-block patcher for the Spotify desktop client — written in Rust.**
+
+Spotrust patches Spotify's `xpui.spa` bundle directly on disk: it adds ad-block and
+premium-behaviour patches to the minified JavaScript/CSS, injects a tiny runtime
+helper, and keeps a backup of the original so you can undo everything with one
+command. It's a single native binary with no PowerShell, no Node.js and no runtime
+dependencies.
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-1.x-fb923c?logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/Windows-macOS-Linux-7dd3fc" alt="Platforms">
+  <img src="https://img.shields.io/badge/dependencies-zero-2dd4bf" alt="Zero dependencies">
+  <img src="https://img.shields.io/badge/license-MIT-7dd3fc" alt="MIT">
+</p>
+
+## Features
+
+- **Ad-free Spotify** — banner ads, home ads and audio ad banners are patched out
+- **Premium-like state** — product state overrides unlock premium catalogue behaviour
+- **Upgrade UI hidden** — "Upgrade to Premium" buttons and menu entries disappear
+- **No telemetry / logging** — Sentry reporting and logging endpoints are neutralised
+- **Home clean-up (optional)** — `--hide-podcasts` hides podcast, episode and audiobook shelves on Home
+- **Cache override** — `--cache-limit <MB>` raises Spotify's offline storage cache limit (500–20000 MB)
+- **One-command backup & restore** — `xpui.spa.spotrust.bak` is byte-for-byte the original
+- **Verify & status** — checks archive integrity, marker, helper files and `index.html` links after patching
+- **Idempotent** — running `patch` again restores the backup first and re-applies cleanly
+
+## How it works
+
+Spotify ships its UI as a ZIP archive (`xpui.spa`) containing `xpui.js`, `xpui.css`,
+`index.html` and hundreds of route chunks. Spotrust:
+
+1. Locates the Spotify install (`%APPDATA%\Spotify` by default, or `--path <dir>`).
+2. Reads `Apps\xpui.spa` and saves a backup as `Apps\xpui.spa.spotrust.bak` (only once, never overwritten by a patched file).
+3. Applies regex patches to the decompressed `xpui.js` / `xpui.css` files (patterns are embedded from `data/patches.json` at build time).
+4. Injects `spotrust/spotrust.js` and `spotrust/spotrust.css` into the archive and adds their `<link>`/`<script>` tags to `index.html`.
+5. Writes the archive atomically (temporary file + rename) and verifies the result.
+
+The injected `spotrust/spotrust.js` helper is what runs at runtime: it hides ad slots
+on `/`, removes premium upsell dialogs, and (with `--hide-podcasts`) hides podcast,
+episode and audiobook shelves on the Home view.
+
+## Patches
+
+| Group | What it changes |
+|-------|-----------------|
+| `free.fullscreen` | Makes Spotify treat `"free"` accounts as `"premium"` in the account-type check |
+| `free.emptyblock` | Stops the client from enabling the ad banner block (`adsEnabled`) |
+| `free.playlistsponsor` | Disables playlist sponsorship payloads |
+| `VariousJs.banner_home` | Forces the premium state reducer to `true` (no home banner ad) |
+| `VariousJs.sentry` | Disables Sentry error reporting |
+| `VariousJs.disablelog` | Stops pending log messages from being sent |
+| `VariousJs.upgradeButton` | Hides the upgrade button (min-width media query raised out of range) |
+| `VariousJs.upgradeMenu` | Makes the upgrade menu component render nothing |
+| `VariousJs.mock` | Redirects `/mock/list` endpoints to `/localhost/list` |
+| `VariousJs.hideEmptyYourEpisodes` | Shows empty "Your Episodes" shelves |
+| `VariousJs.GenreHubHashFix` | Makes genre-hub hash requests ignore the search query |
+| `others.collaboration` | Hides the "Invite collaborators" permission |
+| `others.searchFixes` | Fixes a crash when a search type has no result mapping |
+| `VariousJs.product_state` | Overrides the product state to a premium configuration |
+| `others.ForcedExp` | Forced experiment values (remote config overrides) |
+| `xpui.css` additions | Hides subfeeds / carousel arrows and fixes the scrollbar offset |
+
+Patches are **version-gated by content, not by version number**: each patch looks for
+a literal substring in the bundle first and is skipped (and reported as skipped) when
+that build doesn't contain it, so newer/older Spotify versions keep working as long as
+the code around the target still matches.
+
+## Requirements
+
+- Windows, macOS or Linux with the Spotify desktop client installed
+- For building from source: Rust 1.85+ (edition 2024) and Cargo — no other toolchain needed
+
+## Install / build
+
+```powershell
+# build a release binary
+cargo build --release
+
+# the binary lands at target\release\spotrust.exe
+# optionally copy it somewhere on your PATH, e.g.
+copy target\release\spotrust.exe "$env:USERPROFILE\bin\spotrust.exe"
+```
+
+Run from source without installing:
+
+```powershell
+cargo run --release -- patch
+```
+
+## Usage
+
+```text
+spotrust [--path <Spotify dir>] <command> [options]
+
+Commands:
+  patch     Back up xpui.spa, apply patches, inject the helper, verify
+  restore   Restore the original xpui.spa from the backup
+  status    Show patch state, backup info and archive entries
+  verify    Check that a patched archive is well-formed
+  path      Print the Spotify directory that would be used
+  help      Show help
+  version   Print the version
+```
+
+### Patch
+
+```powershell
+# patch the default Spotify install (asks for confirmation)
+spotrust patch
+
+# skip the confirmation prompt
+spotrust patch -y
+
+# also hide podcast/episode/audiobook shelves on Home
+spotrust patch --hide-podcasts
+
+# raise the offline cache limit to 4 GB and keep the upgrade buttons
+spotrust patch --cache-limit 4000 --no-hide-upgrade
+
+# non-default install location
+spotrust --path "D:\Spotify" patch -y
+
+# make a new patched copy without restoring the backup while re-patching
+# (always restores the pristine backup first, then applies the patches again)
+spotrust patch -y
+```
+
+Options:
+
+| Option | Description |
+|--------|-------------|
+| `-p, --path <dir>` | Spotify install directory (default: `%APPDATA%\Spotify`) |
+| `--hide-podcasts` | Hide podcasts, episodes and audiobooks shelves on Home |
+| `--no-hide-upgrade` | Keep the "Upgrade to Premium" buttons visible |
+| `--cache-limit <MB>` | Storage cache override, 500–20000 (default: 500) |
+| `--no-stop` | Do not close a running `Spotify.exe` before patching |
+| `-y, --yes` | Do not ask for confirmation |
+
+A running Spotify is closed before patching so the archive isn't locked; start it
+again after the command finishes.
+
+### Restore
+
+```powershell
+spotrust restore                 # put the original xpui.spa back (backup kept)
+spotrust restore --remove-backup # also delete the backup afterwards
+```
+
+### Inspect
+
+```powershell
+spotrust status   # patched / not patched, backup size, helper state
+spotrust verify   # archive readable, marker, helper files, index.html links, css rules
+spotrust path     # print the resolved Spotify directory
+```
+
+Exit codes: `0` success, `1` runtime error (Spotify not found, patch failed, nothing
+to restore), `2` invalid CLI arguments.
+
+## Safety
+
+- The backup is created once, from the pristine `xpui.spa`, and is never overwritten while it exists; `patch` always restores it before applying patches again.
+- `restore` puts the exact original bytes back (verified by tests).
+- If Spotify updates and replaces `xpui.spa`, `status` shows `not patched (backup ready)` — run `spotrust patch` again after updating.
+- Nothing outside the Spotify `Apps` directory is touched. No settings, network calls or background processes.
+
+## Development
+
+```powershell
+cargo test                               # 13 tests (5 unit + 8 CLI integration)
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+```
+src/
+  main.rs          CLI: argument parsing, confirm prompt, commands
+  lib.rs           high-level patch / restore / status / verify API
+  patch.rs         patch engine, CSS/HTML injection, helper config
+  rewriter.rs      regex replacement with $1/$&/$$ templates
+  backup.rs        backup state detection, atomic write, restore
+  paths.rs         Spotify directory resolution and validation
+  zipfile.rs       minimal ZIP reader/writer (stored + deflate entries)
+  patches_data.rs  generated: embedded patterns from data/patches.json + CSS additions
+  sample.rs        synthetic xpui.spa fixture used by the tests
+  helper/          helper runtime: spotrust.js, spotrust.css
+data/patches.json  patch definitions (source of truth for patterns)
+tools/gen_patches.py  regenerates src/patches_data.rs from data/patches.json
+tests/cli.rs       end-to-end tests against the installed binary and a synthetic archive
+```
+
+The JavaScript patterns in `data/patches.json` come from
+[SpotX-Official/SpotX](https://github.com/SpotX-Official/SpotX) (MIT); Spotrust
+re-implements the patcher itself in Rust and keeps the same patch semantics.
+Not affiliated with Spotify or SpotX.
+
+Tested against Spotify 1.3.13.2972 on Windows: 10 patch groups applied, 5 version-gated
+groups skipped, patched `xpui.js` parses with `node --check`, `verify` reports healthy.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

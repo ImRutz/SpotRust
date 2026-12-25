@@ -1,0 +1,444 @@
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
+use std::process::Command;
+
+use spotrust::backup::BackupState;
+use spotrust::error::{Result, SpotrustError};
+use spotrust::patch::{DEFAULT_CACHE_LIMIT, MAX_CACHE_LIMIT, MIN_CACHE_LIMIT, Options};
+use spotrust::{PatchOutcome, Status, VerifyReport, patch_with, restore, status, verify};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const HELP: &str = r#"spotrust — SpotX-style ad-block patcher for the Spotify desktop client
+
+USAGE:
+    spotrust [--path <Spotify dir>] <command> [options]
+
+COMMANDS:
+    patch       Patch Spotify: backs up xpui.spa, applies ad-block patches,
+                injects the Spotrust helper, then verifies the archive
+    restore     Restore the original xpui.spa from the backup
+    status      Show patch state, backup info and archive entries
+    verify      Check that a patched archive is well-formed
+    path        Print the Spotify directory that would be used
+    help        Show this help
+    version     Print the version
+
+PATCH OPTIONS:
+    -p, --path <dir>     Spotify install directory (default: %APPDATA%\Spotify)
+    --hide-podcasts      Hide podcasts, episodes and audiobooks shelves on Home
+    --no-hide-upgrade    Keep the "Upgrade to Premium" buttons visible
+    --cache-limit <MB>   Storage cache override, 500-20000 (default: 500)
+    --no-stop            Do not close a running Spotify.exe before patching
+    -y, --yes            Do not ask for confirmation
+
+RESTORE OPTIONS:
+    -p, --path <dir>     Spotify install directory
+    --remove-backup      Delete the backup after restoring
+
+EXAMPLES:
+    spotrust patch
+    spotrust patch --hide-podcasts --cache-limit 2000
+    spotrust --path "D:\Spotify" patch -y
+    spotrust restore
+"#;
+
+#[derive(Debug, Default)]
+struct Cli {
+    command: Option<String>,
+    path: Option<PathBuf>,
+    hide_podcasts: bool,
+    no_hide_upgrade: bool,
+    cache_limit: Option<u32>,
+    no_stop: bool,
+    yes: bool,
+    remove_backup: bool,
+    help: bool,
+    version: bool,
+}
+
+fn parse_args(args: &[String]) -> std::result::Result<Cli, String> {
+    let mut cli = Cli::default();
+    let mut i = 0usize;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        let mut take_value = |name: &str| -> std::result::Result<String, String> {
+            if let Some((_, v)) = arg.split_once('=') {
+                return Ok(v.to_string());
+            }
+            i += 1;
+            args.get(i)
+                .cloned()
+                .ok_or_else(|| format!("{name} needs a value"))
+        };
+        match arg.split('=').next().unwrap_or(arg) {
+            "-h" | "--help" => cli.help = true,
+            "-V" | "--version" => cli.version = true,
+            "-p" | "--path" => cli.path = Some(PathBuf::from(take_value("--path")?)),
+            "--hide-podcasts" => cli.hide_podcasts = true,
+            "--no-hide-upgrade" => cli.no_hide_upgrade = true,
+            "--cache-limit" => {
+                let raw = take_value("--cache-limit")?;
+                let value: u32 = raw
+                    .parse()
+                    .map_err(|_| format!("--cache-limit expects a number of MB, got '{raw}'"))?;
+                cli.cache_limit = Some(value);
+            }
+            "--no-stop" => cli.no_stop = true,
+            "-y" | "--yes" => cli.yes = true,
+            "--remove-backup" => cli.remove_backup = true,
+            other if other.starts_with('-') => {
+                return Err(format!("unknown option: {other}"));
+            }
+            other => {
+                if cli.command.is_none() {
+                    cli.command = Some(other.to_string());
+                } else {
+                    return Err(format!("unexpected argument: {other}"));
+                }
+            }
+        }
+        i += 1;
+    }
+    Ok(cli)
+}
+
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+fn ok_line(msg: &str) {
+    println!("  [ok] {msg}");
+}
+
+/// True when a process with image name `image` is running (Windows only).
+fn process_running(image: &str) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("IMAGENAME eq {image}"), "/NH"])
+        .output();
+    match out {
+        Ok(o) => String::from_utf8_lossy(&o.stdout)
+            .to_ascii_lowercase()
+            .contains(&image.to_ascii_lowercase()),
+        Err(_) => false,
+    }
+}
+
+/// Stops `image` (Windows only) and waits briefly for the file handles to go.
+fn kill_process(image: &str) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let ok = Command::new("taskkill")
+        .args(["/IM", image, "/F"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    ok
+}
+
+fn ask(prompt: &str) -> bool {
+    print!("{prompt} [Y/n] ");
+    let _ = io::stdout().flush();
+    let mut line = String::new();
+    if io::stdin().lock().read_line(&mut line).is_err() {
+        return false;
+    }
+    let answer = line.trim().to_ascii_lowercase();
+    answer.is_empty() || answer == "y" || answer == "yes"
+}
+
+fn make_options(cli: &Cli) -> Options {
+    Options {
+        hide_podcasts: cli.hide_podcasts,
+        hide_upgrade: !cli.no_hide_upgrade,
+        cache_limit: cli.cache_limit.unwrap_or(DEFAULT_CACHE_LIMIT),
+    }
+    .sanitized()
+}
+
+fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
+    let report = &outcome.report;
+    println!();
+    if outcome.restored_first {
+        ok_line("existing patch restored from backup first");
+    }
+    if outcome.backup_created {
+        ok_line("backup saved: Apps/xpui.spa.spotrust.bak");
+    } else if outcome.restored_first {
+        ok_line("backup kept: Apps/xpui.spa.spotrust.bak");
+    } else {
+        ok_line("backup present: Apps/xpui.spa.spotrust.bak");
+    }
+
+    println!();
+    println!(
+        "  patched {} with {} patch groups:",
+        report.js_entry,
+        report.applied.len()
+    );
+    for (name, count) in &report.applied {
+        println!("    + {name:<34} {count}x");
+    }
+    if !report.skipped.is_empty() {
+        println!("  skipped (pattern absent in this Spotify build):");
+        for name in &report.skipped {
+            println!("    - {name}");
+        }
+    }
+    println!(
+        "  stylesheet {}: +{} bytes",
+        report.css_entry, report.css_bytes
+    );
+    for item in &report.injected {
+        println!("  injected {item}");
+    }
+    let opt = make_options(cli);
+    println!(
+        "  options: hide_podcasts={} hide_upgrade={} cache_limit={} MB",
+        opt.hide_podcasts, opt.hide_upgrade, opt.cache_limit
+    );
+}
+
+fn cmd_patch(cli: &Cli) -> Result<i32> {
+    let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
+    let opt = make_options(cli);
+
+    println!("Spotrust {VERSION}");
+    println!("  spotify : {}", paths.dir.display());
+    println!("  archive : {}", paths.spa().display());
+    println!(
+        "  options : hide_podcasts={}  hide_upgrade={}  cache_limit={} MB",
+        opt.hide_podcasts, opt.hide_upgrade, opt.cache_limit
+    );
+
+    if !paths.exe().is_file() {
+        println!("  warning : Spotify.exe not found next to Apps\\ — patching xpui.spa anyway");
+    }
+
+    let running = process_running("Spotify.exe");
+    if running && cli.no_stop {
+        println!(
+            "  note    : Spotify.exe is running and --no-stop was given; restart it after patching"
+        );
+    } else if running {
+        let stop = cli.yes || ask("Spotify is running. Close it now?");
+        if stop {
+            if kill_process("Spotify.exe") {
+                ok_line("Spotify.exe closed");
+            } else {
+                println!("  warning : could not close Spotify.exe (close it manually)");
+            }
+        }
+    }
+
+    let outcome = patch_with(&paths, &opt, |_| Ok(()))?;
+    print_outcome(&outcome, cli);
+
+    let report = verify(&paths)?;
+    println!();
+    if report.is_ok() {
+        ok_line("verified: archive readable, marker, helper files and index.html links present");
+    } else {
+        println!(
+            "  [!!] verification found problems: js_marker={} helper_js={} helper_css={} index_links={} css_rules={}",
+            report.marker_in_js,
+            report.helper_js,
+            report.helper_css,
+            report.index_links_helper,
+            report.css_has_rules
+        );
+    }
+    println!();
+    println!("Done. Start Spotify to use the patched client.");
+    println!("Run `spotrust restore` at any time to bring the original client back.");
+    Ok(if report.is_ok() { 0 } else { 1 })
+}
+
+fn cmd_restore(cli: &Cli) -> Result<i32> {
+    let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
+    if process_running("Spotify.exe")
+        && !cli.no_stop
+        && !cli.yes
+        && ask("Spotify is running. Close it now?")
+    {
+        kill_process("Spotify.exe");
+    }
+    let restored = restore(&paths)?;
+    if !restored {
+        println!("No backup found at {}", paths.backup_spa().display());
+        println!("Nothing to restore; reinstall Spotify for a clean client.");
+        return Ok(1);
+    }
+    if cli.remove_backup {
+        spotrust::discard_backup(&paths)?;
+        println!("Backup removed.");
+    }
+    println!("Restored {}", paths.spa().display());
+    println!("Start Spotify to use the original client.");
+    Ok(0)
+}
+
+fn print_status(st: &Status) {
+    let label = match st.state {
+        BackupState::Missing => "not patched (no backup yet)",
+        BackupState::Present => "not patched (backup ready)",
+        BackupState::Patched => "patched",
+        BackupState::PatchedWithoutBackup => "patched, backup missing",
+    };
+    println!("Spotrust {VERSION} · status");
+    println!("  spotify   : {}", st.paths.dir.display());
+    println!("  state     : {label}");
+    println!(
+        "  xpui.spa  : {} ({} entries, {} )",
+        human_size(st.spa_size),
+        st.entries,
+        st.js_entry.as_deref().unwrap_or("no js entry")
+    );
+    println!(
+        "  backup    : {}",
+        if st.backup_size > 0 {
+            format!(
+                "{} ({})",
+                human_size(st.backup_size),
+                st.paths.backup_spa().display()
+            )
+        } else {
+            "none".to_string()
+        }
+    );
+    println!(
+        "  helper    : {}",
+        if st.has_helper {
+            "injected"
+        } else {
+            "not injected"
+        }
+    );
+}
+
+fn cmd_status(cli: &Cli) -> Result<i32> {
+    let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
+    let st = status(&paths)?;
+    print_status(&st);
+    Ok(0)
+}
+
+fn print_verify(v: &VerifyReport) {
+    let mark = |b: bool| if b { "ok" } else { "FAIL" };
+    println!("Spotrust {VERSION} · verify");
+    println!(
+        "  archive          : {} · {} entries · {} js · {} css",
+        human_size(v.spa_size),
+        v.entries,
+        human_size(v.js_bytes as u64),
+        human_size(v.css_bytes as u64)
+    );
+    println!("  marker in js     : {}", mark(v.marker_in_js));
+    println!("  helper script    : {}", mark(v.helper_js));
+    println!("  helper css       : {}", mark(v.helper_css));
+    println!("  index.html links : {}", mark(v.index_links_helper));
+    println!("  css rules        : {}", mark(v.css_has_rules));
+    println!(
+        "  result           : {}",
+        if v.is_ok() {
+            "patched archive is healthy"
+        } else {
+            "problems found"
+        }
+    );
+}
+
+fn cmd_verify(cli: &Cli) -> Result<i32> {
+    let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
+    let report = verify(&paths)?;
+    print_verify(&report);
+    Ok(if report.is_ok() { 0 } else { 1 })
+}
+
+fn cmd_path(cli: &Cli) -> Result<i32> {
+    let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
+    println!("{}", paths.dir.display());
+    Ok(0)
+}
+
+fn run(cli: Cli) -> Result<i32> {
+    if cli.help {
+        print!("{HELP}");
+        return Ok(0);
+    }
+    if cli.version {
+        println!("spotrust {VERSION}");
+        return Ok(0);
+    }
+    let Some(command) = cli.command.as_deref() else {
+        print!("{HELP}");
+        return Ok(2);
+    };
+    match command {
+        "patch" | "install" => cmd_patch(&cli),
+        "restore" | "uninstall" => cmd_restore(&cli),
+        "status" => cmd_status(&cli),
+        "verify" | "check" => cmd_verify(&cli),
+        "path" => cmd_path(&cli),
+        "help" => {
+            print!("{HELP}");
+            Ok(0)
+        }
+        "version" => {
+            println!("spotrust {VERSION}");
+            Ok(0)
+        }
+        other => Err(SpotrustError::Usage(format!(
+            "unknown command '{other}' — run `spotrust help`"
+        ))),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = match parse_args(&args) {
+        Ok(cli) => cli,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            eprintln!("run `spotrust help` for usage");
+            std::process::exit(2);
+        }
+    };
+    if let Some(limit) = cli.cache_limit
+        && !(MIN_CACHE_LIMIT..=MAX_CACHE_LIMIT).contains(&limit)
+        && cli.command.as_deref() == Some("patch")
+    {
+        eprintln!(
+            "note: --cache-limit clamped to {}-{} MB",
+            MIN_CACHE_LIMIT, MAX_CACHE_LIMIT
+        );
+    }
+    let show_usage = cli.help;
+    match run(cli) {
+        Ok(code) => std::process::exit(code),
+        Err(e) => {
+            if show_usage {
+                print!("{HELP}");
+                std::process::exit(0);
+            }
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+    }
+}
