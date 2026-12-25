@@ -8,9 +8,9 @@ use std::process::Command;
 
 use crate::error::{Result, SpotrustError};
 
-pub const RELEASES_API: &str = "https://api.github.com/repos/ImRutz/Spotrust/releases/latest";
+pub const RELEASES_API: &str = "https://api.github.com/repos/ImRutz/SpotRust/releases/latest";
 pub const RELEASE_EXE_URL: &str =
-    "https://github.com/ImRutz/Spotrust/releases/latest/download/spotrust.exe";
+    "https://github.com/ImRutz/SpotRust/releases/latest/download/spotrust.exe";
 
 /// Parses `v0.2.1` / `0.2.1` into `(0, 2, 1)`. Missing parts count as zero.
 pub fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
@@ -102,7 +102,7 @@ try {
   if (-not $layer) { throw 'spotrust.exe layer not found' }
   Invoke-WebRequest -UseBasicParsing -Uri ('https://ghcr.io/v2/' + $repo + '/blobs/' + $layer.digest) -Headers @{ Authorization = 'Bearer ' + $token } -OutFile $dest
 } catch {
-  Invoke-WebRequest -UseBasicParsing -UserAgent 'Mozilla/5.0' -Uri ('https://github.com/ImRutz/Spotrust/releases/download/__TAG__/spotrust.exe') -OutFile $dest
+  Invoke-WebRequest -UseBasicParsing -UserAgent 'Mozilla/5.0' -Uri ('https://github.com/ImRutz/SpotRust/releases/download/__TAG__/spotrust.exe') -OutFile $dest
 }"##
     .replace("__REF__", &ref_name)
     .replace("__TAG__", &tag_esc)
@@ -118,7 +118,7 @@ pub fn self_update() -> Result<String> {
     let tag = latest_tag()?;
     if !is_newer(&tag, current) {
         return Ok(format!(
-            "Spotrust {current} is up to date (latest release: {tag})"
+            "SpotRust {current} is up to date (latest release: {tag})"
         ));
     }
     let exe = std::env::current_exe()
@@ -133,7 +133,7 @@ pub fn self_update() -> Result<String> {
     ));
     download(&tag, &tmp)?;
 
-    // Make sure the download is a working Spotrust before touching the current exe.
+    // Make sure the download is a working SpotRust before touching the current exe.
     let probe = Command::new(&tmp).arg("version").output();
     let probe_ok = match &probe {
         Ok(out) => {
@@ -147,7 +147,7 @@ pub fn self_update() -> Result<String> {
     if !probe_ok {
         let _ = fs::remove_file(&tmp);
         return Err(SpotrustError::Pool(
-            "downloaded update did not run as Spotrust".into(),
+            "downloaded update did not run as SpotRust".into(),
         ));
     }
 
@@ -163,7 +163,7 @@ pub fn self_update() -> Result<String> {
     let _ = fs::remove_file(&tmp);
     let _ = fs::remove_file(&old);
     Ok(format!(
-        "Spotrust updated: v{current} -> {tag} ({})",
+        "SpotRust updated: v{current} -> {tag} ({})",
         exe.display()
     ))
 }

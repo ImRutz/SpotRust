@@ -3,7 +3,7 @@
 //! `xpui.spa` patches alone only change the JavaScript UI. The native client
 //! also has to be told to stop asking for ad slots, ad telemetry and updates;
 //! SpotX does that with plain regex replacements over the executable image
-//! (read as Windows-1251 text). Spotrust reproduces the same replacements:
+//! (read as Windows-1251 text). SpotRust reproduces the same replacements:
 //!
 //! * `block_update`   - point the updater at a version path that never exists
 //! * `block_slots`    - corrupt the `slots` protobuf field used for ad slots

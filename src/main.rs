@@ -19,7 +19,7 @@ COMMANDS:
                 applies the JS patches, the exe binary patches (ad slots, ad
                 telemetry, auto-updater) and the Spotify.dll patches (ad-slot
                 predicate, MusicAdsInserter, crossfade setting/cutoff) plus
-                signature removal, injects the Spotrust helper, then verifies
+                signature removal, injects the SpotRust helper, then verifies
     restore     Restore the original xpui.spa, Spotify.exe, Spotify.dll and
                 chrome_elf.dll from the backups
     status      Show patch state, backup info and archive entries
@@ -33,7 +33,7 @@ COMMANDS:
                 --update                  also self-update when a newer release
                                           exists (checked at most once a day)
                 --force                   patch even while Spotify is running
-    update      Download and install the newest Spotrust release (self-update)
+    update      Download and install the newest SpotRust release (self-update)
     path        Print the Spotify directory that would be used
     help        Show this help
     version     Print the version
@@ -329,7 +329,7 @@ fn cmd_patch(cli: &Cli) -> Result<i32> {
     let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
     let opt = make_options(cli);
 
-    println!("Spotrust {VERSION}");
+    println!("SpotRust {VERSION}");
     println!("  spotify : {}", paths.dir.display());
     println!("  archive : {}", paths.spa().display());
     println!(
@@ -427,13 +427,13 @@ fn cmd_restore(cli: &Cli) -> Result<i32> {
 
 fn print_status(st: &Status) {
     let label = match st.state {
-        BackupState::Missing if st.spotx_patched => "patched by SpotX (no Spotrust backup yet)",
+        BackupState::Missing if st.spotx_patched => "patched by SpotX (no SpotRust backup yet)",
         BackupState::Missing => "not patched (no backup yet)",
         BackupState::Present => "not patched (backup ready)",
         BackupState::Patched => "patched",
         BackupState::PatchedWithoutBackup => "patched, backup missing",
     };
-    println!("Spotrust {VERSION} · status");
+    println!("SpotRust {VERSION} · status");
     println!("  spotify   : {}", st.paths.dir.display());
     println!("  state     : {label}");
     if st.spotx_patched {
@@ -544,7 +544,7 @@ fn cmd_status(cli: &Cli) -> Result<i32> {
 
 fn print_verify(v: &VerifyReport) {
     let mark = |b: bool| if b { "ok" } else { "FAIL" };
-    println!("Spotrust {VERSION} · verify");
+    println!("SpotRust {VERSION} · verify");
     println!(
         "  archive          : {} · {} entries · {} js · {} css",
         human_size(v.spa_size),
@@ -601,9 +601,9 @@ fn print_verify(v: &VerifyReport) {
         if healthy {
             "patched archive is healthy"
         } else if not_spotrust && v.spotx_patched {
-            "not patched by Spotrust (SpotX patch detected)"
+            "not patched by SpotRust (SpotX patch detected)"
         } else if not_spotrust {
-            "not patched by Spotrust"
+            "not patched by SpotRust"
         } else {
             "problems found"
         }
@@ -627,7 +627,7 @@ const AUTOPATCH_TASK: &str = "SpotrustAutoPatch";
 const DEFAULT_INTERVAL_MINUTES: u32 = 15;
 
 fn cmd_update() -> Result<i32> {
-    println!("Spotrust {VERSION} · update");
+    println!("SpotRust {VERSION} · update");
     match spotrust::selfupdate::self_update() {
         Ok(msg) => {
             ok_line(&msg);
@@ -767,27 +767,27 @@ fn cmd_autopatch(cli: &Cli) -> Result<i32> {
     }
     if !paths.spa().is_file() {
         println!(
-            "Spotrust {VERSION}: no Spotify client at {} — nothing to patch",
+            "SpotRust {VERSION}: no Spotify client at {} — nothing to patch",
             paths.dir.display()
         );
         return Ok(0);
     }
     let before = verify(&paths)?;
     if before.is_ok() {
-        println!("Spotrust {VERSION}: client is patched and healthy — nothing to do");
+        println!("SpotRust {VERSION}: client is patched and healthy — nothing to do");
         return Ok(0);
     }
     let running = process_running("Spotify.exe");
     if running && !cli.force {
         println!(
-            "Spotrust {VERSION}: patch pending but Spotify is running — retrying on the next run"
+            "SpotRust {VERSION}: patch pending but Spotify is running — retrying on the next run"
         );
         return Ok(0);
     }
     if running && cli.force {
         let _ = kill_process("Spotify.exe");
     }
-    println!("Spotrust {VERSION}: client changed or not patched — applying patches");
+    println!("SpotRust {VERSION}: client changed or not patched — applying patches");
     let opt = make_options(cli);
     let outcome = patch_with(&paths, &opt, |_| Ok(()))?;
     print_outcome(&outcome, cli);

@@ -69,7 +69,7 @@ pub fn default_install_dir() -> Result<PathBuf> {
 }
 
 /// Returns `path` when given, otherwise the default install dir. Verifies that
-/// `Apps/xpui.spa` exists, because that is the file Spotrust patches.
+/// `Apps/xpui.spa` exists, because that is the file SpotRust patches.
 pub fn resolve_install_dir(path: Option<&Path>) -> Result<SpotifyPaths> {
     let dir = match path {
         Some(p) => p.to_path_buf(),

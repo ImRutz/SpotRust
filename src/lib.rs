@@ -1,6 +1,6 @@
-﻿//! Spotrust — a SpotX-style ad-block patcher for the Spotify desktop client.
+﻿//! SpotRust — a SpotX-style ad-block patcher for the Spotify desktop client.
 //!
-//! Spotrust patches `%APPDATA%\Spotify\Apps\xpui.spa` in place:
+//! SpotRust patches `%APPDATA%\Spotify\Apps\xpui.spa` in place:
 //!
 //! * JavaScript patches that make the client believe it is Premium (product
 //!   state overrides, remote-config experiments), disable ads, analytics and
@@ -53,7 +53,7 @@ pub struct PatchOutcome {
     /// A fresh backup of the original archive was created in this run.
     pub backup_created: bool,
     /// SpotX was detected on `xpui.spa` and the original archive SpotX kept as
-    /// `Apps/xpui.bak` was used as the clean base for Spotrust's patches.
+    /// `Apps/xpui.bak` was used as the clean base for SpotRust's patches.
     pub used_spotx_backup: bool,
     /// `xpui.spa` carried a SpotX patch when the run started.
     pub spotx_detected: bool,
@@ -183,7 +183,7 @@ where
             if let Some(stock_path) = stock_base {
                 // SpotX rewrote xpui.spa, so our patterns would miss snippets
                 // SpotX already replaced. Patch from SpotX's untouched original
-                // instead and keep it as the Spotrust backup.
+                // instead and keep it as the SpotRust backup.
                 let backup = paths.backup_spa();
                 std::fs::copy(&stock_path, &backup).map_err(|e| SpotrustError::io(&backup, e))?;
                 if state == BackupState::Missing {
@@ -309,7 +309,7 @@ pub fn status(paths: &SpotifyPaths) -> Result<Status> {
     })
 }
 
-/// Checks that a patched archive is well-formed and carries every Spotrust
+/// Checks that a patched archive is well-formed and carries every SpotRust
 /// injection.
 pub fn verify(paths: &SpotifyPaths) -> Result<VerifyReport> {
     let archive = SpaArchive::read(&paths.spa())?;

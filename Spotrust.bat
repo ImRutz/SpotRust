@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-:: Spotrust - a Rust-powered Spotify patcher (modelled after SpotX's .bat launchers).
+:: SpotRust - a Rust-powered Spotify patcher (modelled after SpotX's .bat launchers).
 :: Double-click launcher: installs Spotify if missing, backs up xpui.spa, patches Spotify, verifies the result.
 ::
 :: Flags passed to "spotrust patch"; separate multiple flags with a space:
@@ -18,14 +18,14 @@ set "CMD=patch"
 set "GETSPOTIFY=1"
 
 :: Always fetch the newest binary from GHCR and replace the installed copy.
-:: REF = GHCR tag (latest / 0.3.1 / ...); URL is an optional direct-download override.
+:: REF = GHCR tag (latest / 0.3.2 / ...); URL is an optional direct-download override.
 set "REF=latest"
 set "URL="
 set "DIR=%LOCALAPPDATA%\Programs\Spotrust"
 set "EXE=%DIR%\spotrust.exe"
 
 echo.
-echo   Spotrust - fetching the latest binary...
+echo   SpotRust - fetching the latest binary...
 :: The PowerShell body is scripts/launcher.ps1, stored as base64 after the
 :: "#__SPOTRUST_PS1__" line at the end of this file. Edit scripts/launcher.ps1 and run
 :: "python tools/make_bats.py" to regenerate the .bat files.
@@ -34,14 +34,14 @@ set "CODE=%ERRORLEVEL%"
 
 if not "%CODE%"=="0" (
     echo.
-    echo   Spotrust exited with code %CODE%. Read the messages above for the reason.
+    echo   SpotRust exited with code %CODE%. Read the messages above for the reason.
 )
 echo.
 pause
 exit /b %CODE%
 
 #__SPOTRUST_PS1__
-IyBTcG90cnVzdCBsYXVuY2hlciAtIHNoYXJlZCBQb3dlclNoZWxsIGxvZ2ljIGJlaGluZCBTcG90cnVzdC5iYXQsIFNwb3RydXN0
+IyBTcG90UnVzdCBsYXVuY2hlciAtIHNoYXJlZCBQb3dlclNoZWxsIGxvZ2ljIGJlaGluZCBTcG90cnVzdC5iYXQsIFNwb3RydXN0
 X0F1dG8uYmF0IGFuZCBVbmluc3RhbGwuYmF0LgojCiMgVGhlIC5iYXQgd3JhcHBlcnMgc2V0IHRoZXNlIGVudmlyb25tZW50IHZh
 cmlhYmxlcyBhbmQgdGhlbiBydW4gdGhpcyBzY3JpcHQ6CiMgICBSRUYgICAgICAgICAgR0hDUiB0YWcgdG8gZmV0Y2ggc3BvdHJ1
 c3QuZXhlIGZyb20gKGRlZmF1bHQ6IGxhdGVzdCkKIyAgIFVSTCAgICAgICAgICBvcHRpb25hbCBkaXJlY3QgZG93bmxvYWQgVVJM
@@ -72,8 +72,8 @@ UmVhZCgkUGF0aCkKICAgICAgICB0cnkgewogICAgICAgICAgICAkbmFtZXMgPSBAKCR6aXAuRW50cmll
 ZWN0IHsgJF8uRnVsbE5hbWUgfSkKICAgICAgICB9IGZpbmFsbHkgewogICAgICAgICAgICAkemlwLkRpc3Bvc2UoKQogICAgICAg
 IH0KICAgICAgICByZXR1cm4gKCgkbmFtZXMgLWNvbnRhaW5zICd4cHVpLXNuYXBzaG90LmpzJykgLWFuZCAoJG5hbWVzIC1ub3Rj
 b250YWlucyAneHB1aS5qcycpKQogICAgfSBjYXRjaCB7CiAgICAgICAgcmV0dXJuICRmYWxzZQogICAgfQp9CgpmdW5jdGlvbiBU
-ZXN0LVNwbGl0Q2xpZW50IHsKICAgICMgVGhlIGxpdmUgYXJjaGl2ZSBpcyBzcGxpdCBiZWZvcmUgU3BvdHJ1c3QgcnVucywgYW5k
-IGl0cyBiYWNrdXAga2VlcHMgdGhlCiAgICAjIHNwbGl0IHNoYXBlIGFmdGVyIFNwb3RydXN0IGhhcyBmb2xkZWQgdGhlIGxpdmUg
+ZXN0LVNwbGl0Q2xpZW50IHsKICAgICMgVGhlIGxpdmUgYXJjaGl2ZSBpcyBzcGxpdCBiZWZvcmUgU3BvdFJ1c3QgcnVucywgYW5k
+IGl0cyBiYWNrdXAga2VlcHMgdGhlCiAgICAjIHNwbGl0IHNoYXBlIGFmdGVyIFNwb3RSdXN0IGhhcyBmb2xkZWQgdGhlIGxpdmUg
 YXJjaGl2ZSBpbnRvIGNsYXNzaWMgbmFtZXMuCiAgICBpZiAoVGVzdC1TcGxpdFNwYSAkc3BhKSB7IHJldHVybiAkdHJ1ZSB9CiAg
 ICAkYmFrID0gSm9pbi1QYXRoICRzcEFwcCAnQXBwc1x4cHVpLnNwYS5zcG90cnVzdC5iYWsnCiAgICByZXR1cm4gKFRlc3QtU3Bs
 aXRTcGEgJGJhaykKfQoKZnVuY3Rpb24gU2F2ZS1HaGNyQXNzZXQgewogICAgcGFyYW0oW3N0cmluZ10kUmVmLCBbc3RyaW5nXSRB
@@ -119,7 +119,7 @@ bnY6UkVGKSB7ICRlbnY6UkVGIH0gZWxzZSB7ICdsYXRlc3QnIH0KICAgIHRyeSB7CiAgICAgICAgU2F2
 ZiAkcmVmIC1Bc3NldCAnc3BvdHJ1c3QuZXhlJyAtT3V0RmlsZSAkdG1wCiAgICB9IGNhdGNoIHsKICAgICAgICBXcml0ZS1Ib3N0
 ICgnICBHSENSIGRvd25sb2FkIGZhaWxlZCAoJyArICRfLkV4Y2VwdGlvbi5NZXNzYWdlICsgJyksIHRyeWluZyBHaXRIdWIgcmVs
 ZWFzZS4uLicpCiAgICAgICAgSW52b2tlLVdlYlJlcXVlc3QgLVVzZUJhc2ljUGFyc2luZyAtVXJpICdodHRwczovL2dpdGh1Yi5j
-b20vSW1SdXR6L1Nwb3RydXN0L3JlbGVhc2VzL2xhdGVzdC9kb3dubG9hZC9zcG90cnVzdC5leGUnIC1PdXRGaWxlICR0bXAKICAg
+b20vSW1SdXR6L1Nwb3RSdXN0L3JlbGVhc2VzL2xhdGVzdC9kb3dubG9hZC9zcG90cnVzdC5leGUnIC1PdXRGaWxlICR0bXAKICAg
 IH0KfQpNb3ZlLUl0ZW0gLUxpdGVyYWxQYXRoICR0bXAgLURlc3RpbmF0aW9uICRlbnY6RVhFIC1Gb3JjZQpXcml0ZS1Ib3N0ICgn
 ICBzcG90cnVzdDogJyArIChKb2luLVBhdGggJGVudjpESVIgJ3Nwb3RydXN0LmV4ZScpICsgJyAoJyArICgmICRlbnY6RVhFIC0t
 dmVyc2lvbikgKyAnKScpCgojIDIuIFNwb3RpZnkgY2xpZW50OiBpbnN0YWxsIGl0IHdoZW4gbWlzc2luZywgb3IgcmVwbGFjZSBh
@@ -129,7 +129,7 @@ ICBXcml0ZS1Ib3N0ICcgIFNwb3RpZnkgZGVza3RvcCBub3QgZm91bmQgLSBpbnN0YWxsaW5nIGl0Li4u
 bGwtU3BvdGlmeQogICAgICAgIFdyaXRlLUhvc3QgJyAgU3BvdGlmeSBpbnN0YWxsZWQuJwogICAgfSBlbHNlaWYgKCR2ZXJzaW9u
 IC1uZSAkUElOTkVEIC1hbmQgLW5vdCAoVGVzdC1TcGxpdENsaWVudCkpIHsKICAgICAgICAkc2hvd24gPSBpZiAoJHZlcnNpb24p
 IHsgJHZlcnNpb24gfSBlbHNlIHsgJ3Vua25vd24gdmVyc2lvbicgfQogICAgICAgIFdyaXRlLUhvc3QgKCcgIFNwb3RpZnkgJyAr
-ICRzaG93biArICcgaXMgaW5zdGFsbGVkLCBidXQgU3BvdHJ1c3QgcGF0Y2hlcyAnICsgJFBJTk5FRCArICcuJykKICAgICAgICBX
+ICRzaG93biArICcgaXMgaW5zdGFsbGVkLCBidXQgU3BvdFJ1c3QgcGF0Y2hlcyAnICsgJFBJTk5FRCArICcuJykKICAgICAgICBX
 cml0ZS1Ib3N0ICgnICBSZWluc3RhbGxpbmcgU3BvdGlmeSAnICsgJFBJTk5FRCArICcgY2xlYW5seSAoeW91ciBsb2dpbiBkYXRh
 IGlzIGtlcHQpLi4uJykKICAgICAgICBTdG9wLVNwb3RpZnkKICAgICAgICAjIE1vdmUgdGhlIG9sZCBjbGllbnQgYXNpZGUgaW5z
 dGVhZCBvZiBwYXRjaGluZyBvbiB0b3Agb2YgZmlsZXMgZnJvbSBhbm90aGVyIGJ1aWxkOgogICAgICAgICMgbWl4aW5nIFNwb3Rp

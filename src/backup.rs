@@ -4,14 +4,14 @@ use std::path::Path;
 use crate::error::{Result, SpotrustError};
 use crate::paths::SpotifyPaths;
 
-/// State of the Spotrust backup next to `xpui.spa`.
+/// State of the SpotRust backup next to `xpui.spa`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackupState {
     /// First run: no backup yet.
     Missing,
     /// Backup exists and no marker in `xpui.spa`.
     Present,
-    /// Backup exists and `xpui.spa` already carries the Spotrust marker.
+    /// Backup exists and `xpui.spa` already carries the SpotRust marker.
     Patched,
     /// `xpui.spa` carries the marker, but the backup is gone.
     PatchedWithoutBackup,
@@ -19,7 +19,7 @@ pub enum BackupState {
 
 /// Inspects `xpui.spa` and its backup to decide what `patch` should do.
 ///
-/// The Spotrust marker lives inside the compressed JavaScript entry, so the
+/// The SpotRust marker lives inside the compressed JavaScript entry, so the
 /// archive has to be opened and decompressed before searching for it.
 pub fn backup_state(paths: &SpotifyPaths) -> Result<BackupState> {
     let archive = crate::zipfile::SpaArchive::read(&paths.spa())?;

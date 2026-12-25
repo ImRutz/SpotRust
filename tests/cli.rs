@@ -1,4 +1,4 @@
-use std::fs;
+﻿use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -388,7 +388,7 @@ fn spotx_patched_install_uses_stock_xpui_bak_as_clean_base() {
     assert_eq!(v.status.code(), Some(1));
     let text = stdout(&v);
     assert!(text.contains("SpotX patch detected"), "{text}");
-    assert!(text.contains("not patched by Spotrust"), "{text}");
+    assert!(text.contains("not patched by SpotRust"), "{text}");
 
     let out = run(&["--path", &p, "patch", "-y"]);
     assert!(out.status.success(), "{}", stderr(&out));

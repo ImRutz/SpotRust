@@ -1,4 +1,4 @@
-# Spotrust launcher - shared PowerShell logic behind Spotrust.bat, Spotrust_Auto.bat and Uninstall.bat.
+# SpotRust launcher - shared PowerShell logic behind Spotrust.bat, Spotrust_Auto.bat and Uninstall.bat.
 #
 # The .bat wrappers set these environment variables and then run this script:
 #   REF          GHCR tag to fetch spotrust.exe from (default: latest)
@@ -50,8 +50,8 @@ function Test-SplitSpa {
 }
 
 function Test-SplitClient {
-    # The live archive is split before Spotrust runs, and its backup keeps the
-    # split shape after Spotrust has folded the live archive into classic names.
+    # The live archive is split before SpotRust runs, and its backup keeps the
+    # split shape after SpotRust has folded the live archive into classic names.
     if (Test-SplitSpa $spa) { return $true }
     $bak = Join-Path $spApp 'Apps\xpui.spa.spotrust.bak'
     return (Test-SplitSpa $bak)
@@ -114,7 +114,7 @@ if ($env:URL) {
         Save-GhcrAsset -Ref $ref -Asset 'spotrust.exe' -OutFile $tmp
     } catch {
         Write-Host ('  GHCR download failed (' + $_.Exception.Message + '), trying GitHub release...')
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ImRutz/Spotrust/releases/latest/download/spotrust.exe' -OutFile $tmp
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ImRutz/SpotRust/releases/latest/download/spotrust.exe' -OutFile $tmp
     }
 }
 Move-Item -LiteralPath $tmp -Destination $env:EXE -Force
@@ -129,7 +129,7 @@ if ($env:GETSPOTIFY -eq '1') {
         Write-Host '  Spotify installed.'
     } elseif ($version -ne $PINNED -and -not (Test-SplitClient)) {
         $shown = if ($version) { $version } else { 'unknown version' }
-        Write-Host ('  Spotify ' + $shown + ' is installed, but Spotrust patches ' + $PINNED + '.')
+        Write-Host ('  Spotify ' + $shown + ' is installed, but SpotRust patches ' + $PINNED + '.')
         Write-Host ('  Reinstalling Spotify ' + $PINNED + ' cleanly (your login data is kept)...')
         Stop-Spotify
         # Move the old client aside instead of patching on top of files from another build:

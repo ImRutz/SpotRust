@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/banner.svg" alt="Spotrust — patcher Spotify desktop bertenaga Rust" width="900">
+  <img src="./assets/banner.svg" alt="SpotRust — patcher Spotify desktop bertenaga Rust" width="900">
 </p>
 
 <p align="center">
@@ -12,15 +12,15 @@
   <img src="https://img.shields.io/badge/tanpa-dependensi-2dd4bf" alt="Tanpa dependensi">
   <img src="https://img.shields.io/badge/lisensi-MIT-7dd3fc" alt="MIT">
   <img src="https://img.shields.io/badge/SpotX-compatible-2dd4bf" alt="SpotX compatible">
-  <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Rilis terbaru"></a>
-  <a href="https://github.com/ImRutz/Spotrust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
+  <a href="https://github.com/ImRutz/SpotRust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/SpotRust?color=fb923c&label=release" alt="Rilis terbaru"></a>
+  <a href="https://github.com/ImRutz/SpotRust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
 </p>
 
-# Spotrust
+# SpotRust
 
 **Patcher ad-block bergaya SpotX untuk klien desktop Spotify — ditulis dalam Rust.**
 
-Spotrust mem-patch `xpui.spa`, `Spotify.exe`, dan `Spotify.dll` milik Spotify langsung di
+SpotRust mem-patch `xpui.spa`, `Spotify.exe`, dan `Spotify.dll` milik Spotify langsung di
 disk untuk memblokir iklan dan membuka perilaku premium, menyimpan backup yang identik
 byte-per-byte, dan bisa mengembalikan semuanya dengan satu perintah. Mendukung build
 klasik single-bundle (1.2.63.394) maupun build modern split-layout (1.2.64+ hingga
@@ -30,11 +30,11 @@ klasik single-bundle (1.2.63.394) maupun build modern split-layout (1.2.64+ hing
 
 ### One-liner (Windows, all-in-one)
 
-Tempel di PowerShell — memasang Spotrust, memastikan klien Spotify yang bisa di-patch
+Tempel di PowerShell — memasang SpotRust, memastikan klien Spotify yang bisa di-patch
 tersedia, mem-patch dan memverifikasinya, lalu mendaftarkan task auto-patch:
 
 ```powershell
-irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
+irm https://github.com/ImRutz/SpotRust/releases/latest/download/install.ps1 | iex
 ```
 
 Opsi bila dijalankan sebagai file: `-Version <tag>`, `-InstallDir <dir>`, `-NoPath`,
@@ -56,13 +56,13 @@ apa adanya; build klasik lain → dipindahkan ke `%APPDATA%\Spotify.spotrust-old
 ### Paket container (GHCR)
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.3.1 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.2 -o spotrust
 ```
 
 Binary tersedia di GHCR (layer `spotrust.exe`); installer dan launcher mengambilnya otomatis
 dari sana (tanpa perlu `oras`/Docker). Halaman rilis hanya berisi installer, launcher, dan arsip source.
-Tag: `0.3.1`, `v0.3.1`, `latest` (tag lama tetap tersedia) —
-[halaman paket](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
+Tag: `0.3.2`, `v0.3.2`, `latest` (tag lama tetap tersedia) —
+[halaman paket](https://github.com/ImRutz/SpotRust/pkgs/container/spotrust).
 
 ### Build dari source
 
@@ -83,7 +83,7 @@ spotrust [--path <Spotify dir>] <command> [options]
   status     Tampilkan status patch dan info backup
   verify     Periksa kesehatan klien yang sudah di-patch
   autopatch  Patch hanya bila perlu; --install/--uninstall task terjadwal; --update
-  update     Unduh dan pasang rilis Spotrust terbaru
+  update     Unduh dan pasang rilis SpotRust terbaru
   path       Cetak direktori Spotify yang terdeteksi
   help       Tampilkan bantuan
   version    Cetak versi
@@ -123,7 +123,7 @@ spotrust update                   # self-update spotrust.exe dari rilis terbaru
 Task terjadwal menjalankan `spotrust autopatch --update`: tiap 15 menit memeriksa apakah
 Spotify masih sehat dan tidak melakukan apa-apa bila sudah. Setelah Spotify self-update,
 run berikutnya menyegarkan backup dari file stok baru dan menerapkan ulang patch, lalu
-mengecek rilis Spotrust yang lebih baru paling sering sekali sehari. Kode keluar: `0`
+mengecek rilis SpotRust yang lebih baru paling sering sekali sehari. Kode keluar: `0`
 sukses, `1` error runtime, `2` argumen tidak valid.
 
 ## Yang di-patch
@@ -151,7 +151,7 @@ sekitar target masih cocok.
   file yang identik byte-per-byte. Bila Spotify self-update, patch berikutnya menyegarkan
   backup ke build baru.
 - Sudah ter-patch SpotX? `Apps\xpui.bak` dipakai sebagai basis bersih bila ada; jika tidak,
-  Spotrust menambal di atasnya dan melewati patch yang sudah terpasang.
+  SpotRust menambal di atasnya dan melewati patch yang sudah terpasang.
 - Hanya `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll`, dan `chrome_elf.dll` yang diubah.
   Hanya `spotrust update` / `autopatch --update` yang menghubungi GitHub; satu-satunya
   proses latar belakang adalah task opsional `SpotrustAutoPatch`.

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/banner.svg" alt="Spotrust — a Rust-powered Spotify desktop patcher" width="900">
+  <img src="./assets/banner.svg" alt="SpotRust — a Rust-powered Spotify desktop patcher" width="900">
 </p>
 
 <p align="center">
@@ -12,15 +12,15 @@
   <img src="https://img.shields.io/badge/dependencies-zero-2dd4bf" alt="Zero dependencies">
   <img src="https://img.shields.io/badge/license-MIT-7dd3fc" alt="MIT">
   <img src="https://img.shields.io/badge/SpotX-compatible-2dd4bf" alt="SpotX compatible">
-  <a href="https://github.com/ImRutz/Spotrust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/Spotrust?color=fb923c&label=release" alt="Latest release"></a>
-  <a href="https://github.com/ImRutz/Spotrust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
+  <a href="https://github.com/ImRutz/SpotRust/releases/latest"><img src="https://img.shields.io/github/v/release/ImRutz/SpotRust?color=fb923c&label=release" alt="Latest release"></a>
+  <a href="https://github.com/ImRutz/SpotRust/pkgs/container/spotrust"><img src="https://img.shields.io/badge/ghcr.io-imrutz%2Fspotrust-2496ed?logo=github&logoColor=white" alt="GitHub Packages"></a>
 </p>
 
-# Spotrust
+# SpotRust
 
 **SpotX-style ad-block patcher for the Spotify desktop client — written in Rust.**
 
-Spotrust patches Spotify's `xpui.spa`, `Spotify.exe` and `Spotify.dll` directly on disk to
+SpotRust patches Spotify's `xpui.spa`, `Spotify.exe` and `Spotify.dll` directly on disk to
 block ads and unlock premium behaviour, keeps byte-exact backups, and can undo everything
 with one command. It works with both the classic single-bundle builds (1.2.63.394) and the
 modern split-layout builds (1.2.64+ up to 1.3.14.3042), and can live alongside SpotX.
@@ -29,11 +29,11 @@ modern split-layout builds (1.2.64+ up to 1.3.14.3042), and can live alongside S
 
 ### One-liner (Windows, all-in-one)
 
-Paste into PowerShell — installs Spotrust, makes sure a patchable Spotify client is present,
+Paste into PowerShell — installs SpotRust, makes sure a patchable Spotify client is present,
 patches it, verifies, and registers the auto-patch task:
 
 ```powershell
-irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
+irm https://github.com/ImRutz/SpotRust/releases/latest/download/install.ps1 | iex
 ```
 
 Options when run as a file: `-Version <tag>`, `-InstallDir <dir>`, `-NoPath`, `-NoSpotify`,
@@ -55,14 +55,14 @@ line at the top (`GETSPOTIFY=0` disables the Spotify install step).
 ### Container package (GHCR)
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.3.1 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.3.2 -o spotrust
 ```
 
 The binary lives in GHCR (`spotrust.exe` layer); the installer and launchers fetch it from
 there automatically (no `oras`/Docker needed for them). Release pages only host the installer,
 launchers and source archives.
-Tags: `0.3.1`, `v0.3.1`, `latest` (older tags available) —
-[package page](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
+Tags: `0.3.2`, `v0.3.2`, `latest` (older tags available) —
+[package page](https://github.com/ImRutz/SpotRust/pkgs/container/spotrust).
 
 ### Build from source
 
@@ -83,7 +83,7 @@ spotrust [--path <Spotify dir>] <command> [options]
   status     Show patch state and backup info
   verify     Check that the patched client is healthy
   autopatch  Re-patch only when needed; --install/--uninstall the scheduled task; --update
-  update     Download and install the newest Spotrust release
+  update     Download and install the newest SpotRust release
   path       Print the resolved Spotify directory
   help       Show help
   version    Print the version
@@ -123,7 +123,7 @@ spotrust update                   # self-update spotrust.exe from the latest rel
 The scheduled task runs `spotrust autopatch --update`: every 15 minutes it checks whether
 Spotify is still healthy and does nothing when it is. After a Spotify self-update the next
 run refreshes the stale backups from the new stock files and re-applies the patches, then
-checks GitHub for a newer Spotrust release at most once a day. Exit codes: `0` success,
+checks GitHub for a newer SpotRust release at most once a day. Exit codes: `0` success,
 `1` runtime error, `2` invalid arguments.
 
 ## What it patches
@@ -151,7 +151,7 @@ working as long as the code around the target still matches.
   byte-identical files. If Spotify self-updates, the next patch refreshes the backups to
   the new build.
 - Already SpotX-patched? `Apps\xpui.bak` is used as the clean base when present; otherwise
-  Spotrust layers on top and skips already-applied patches.
+  SpotRust layers on top and skips already-applied patches.
 - Only `Apps\xpui.spa`, `Spotify.exe`, `Spotify.dll` and `chrome_elf.dll` are modified.
   Only `spotrust update` / `autopatch --update` contact GitHub; the only background process
   is the optional `SpotrustAutoPatch` task.

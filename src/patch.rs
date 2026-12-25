@@ -229,7 +229,7 @@ pub fn forced_exp_template() -> String {
 /// The runtime config object baked into the helper script.
 pub fn helper_config_json(opt: &Options) -> String {
     format!(
-        r#"{{"version":"{}","generator":"Spotrust {}","hidePodcasts":{},"hideUpgrade":{}}}"#,
+        r#"{{"version":"{}","generator":"SpotRust {}","hidePodcasts":{},"hideUpgrade":{}}}"#,
         env!("CARGO_PKG_VERSION"),
         env!("CARGO_PKG_VERSION"),
         opt.hide_podcasts,
@@ -322,7 +322,7 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
                     continue;
                 }
                 return Err(SpotrustError::PatternNotFound(format!(
-                    "{} ({} in {}) - this Spotify build may be newer than Spotrust; nothing was written",
+                    "{} ({} in {}) - this Spotify build may be newer than SpotRust; nothing was written",
                     patch.name, patch.pattern, js_entry
                 )));
             }
@@ -350,7 +350,7 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
             .map_err(|e| SpotrustError::InvalidRegex(format!("product_state: {e}")))?;
         if count == 0 {
             return Err(SpotrustError::PatternNotFound(format!(
-                "product_state in {js_entry} - this Spotify build may be newer than Spotrust; nothing was written"
+                "product_state in {js_entry} - this Spotify build may be newer than SpotRust; nothing was written"
             )));
         }
         js = edited;
@@ -370,7 +370,7 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
                 .map_err(|e| SpotrustError::InvalidRegex(format!("ForcedExp: {e}")))?;
         if count == 0 {
             return Err(SpotrustError::PatternNotFound(format!(
-                "ForcedExp in {js_entry} - this Spotify build may be newer than Spotrust; nothing was written"
+                "ForcedExp in {js_entry} - this Spotify build may be newer than SpotRust; nothing was written"
             )));
         }
         js = edited;
@@ -428,7 +428,7 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
         }
     } else {
         return Err(SpotrustError::Zip(
-            "index.html not found in xpui.spa — cannot inject Spotrust helper".into(),
+            "index.html not found in xpui.spa — cannot inject SpotRust helper".into(),
         ));
     }
 

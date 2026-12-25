@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-/// Everything that can go wrong in Spotrust, with a message fit for the terminal.
+/// Everything that can go wrong in SpotRust, with a message fit for the terminal.
 #[derive(Debug)]
 pub enum SpotrustError {
     NotFound(String),

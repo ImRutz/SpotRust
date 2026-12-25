@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Spotrust .bat launchers (Spotrust.bat, Spotrust_Auto.bat, Uninstall.bat).
+"""Generate the SpotRust .bat launchers (Spotrust.bat, Spotrust_Auto.bat, Uninstall.bat).
 
 The PowerShell body lives in scripts/launcher.ps1. It is embedded at the end of
 every .bat as base64 (UTF-8) after a marker line, and the .bat's PowerShell
@@ -30,7 +30,7 @@ LOADER = (
 TEMPLATE = """@echo off
 setlocal
 
-:: Spotrust - a Rust-powered Spotify patcher (modelled after SpotX's .bat launchers).
+:: SpotRust - a Rust-powered Spotify patcher (modelled after SpotX's .bat launchers).
 :: {description}
 ::
 :: Flags passed to "spotrust patch"; separate multiple flags with a space:
@@ -47,14 +47,14 @@ set "CMD={cmd}"
 set "GETSPOTIFY={getspotify}"
 
 :: Always fetch the newest binary from GHCR and replace the installed copy.
-:: REF = GHCR tag (latest / 0.3.1 / ...); URL is an optional direct-download override.
+:: REF = GHCR tag (latest / 0.3.2 / ...); URL is an optional direct-download override.
 set "REF=latest"
 set "URL="
 set "DIR=%LOCALAPPDATA%\\Programs\\Spotrust"
 set "EXE=%DIR%\\spotrust.exe"
 
 echo.
-echo   Spotrust - fetching the latest binary...
+echo   SpotRust - fetching the latest binary...
 :: The PowerShell body is scripts/launcher.ps1, stored as base64 after the
 :: "{marker}" line at the end of this file. Edit scripts/launcher.ps1 and run
 :: "python tools/make_bats.py" to regenerate the .bat files.
@@ -63,7 +63,7 @@ set "CODE=%ERRORLEVEL%"
 
 if not "%CODE%"=="0" (
     echo.
-    echo   Spotrust exited with code %CODE%. Read the messages above for the reason.
+    echo   SpotRust exited with code %CODE%. Read the messages above for the reason.
 )
 echo.
 pause
@@ -90,7 +90,7 @@ LAUNCHERS = [
     },
     {
         "file": "Uninstall.bat",
-        "description": "Restores the original xpui.spa and Spotify.exe from the Spotrust backups and removes the backups.",
+        "description": "Restores the original xpui.spa and Spotify.exe from the SpotRust backups and removes the backups.",
         "param": "--remove-backup",
         "cmd": "restore",
         "getspotify": "0",

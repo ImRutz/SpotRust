@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    All-in-one installer: installs Spotrust, makes sure the Spotify desktop client is
+    All-in-one installer: installs SpotRust, makes sure the Spotify desktop client is
     installed, patches it, and verifies the result.
 
 .DESCRIPTION
     One-line install (PowerShell):
 
-        irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
+        irm https://github.com/ImRutz/SpotRust/releases/latest/download/install.ps1 | iex
 
     What it does:
       1. downloads spotrust.exe from the GHCR OCI package (or a pinned version),
@@ -98,8 +98,8 @@ function Test-SplitSpa {
 
 function Test-SplitClient {
     param([string]$AppDir)
-    # The live archive is split before Spotrust runs, and its backup keeps the
-    # split shape after Spotrust has folded the live archive into classic names.
+    # The live archive is split before SpotRust runs, and its backup keeps the
+    # split shape after SpotRust has folded the live archive into classic names.
     if (Test-SplitSpa (Join-Path $AppDir "Apps\xpui.spa")) { return $true }
     return (Test-SplitSpa (Join-Path $AppDir "Apps\xpui.spa.spotrust.bak"))
 }
@@ -151,14 +151,14 @@ function Install-Spotify {
     Start-Sleep -Seconds 3
 }
 
-$repo = "ImRutz/Spotrust"
+$repo = "ImRutz/SpotRust"
 $asset = "spotrust.exe"
 $ref = if ($Version -and ($Version -ne "latest")) { $Version.TrimStart("v") } else { "latest" }
 $label = if ($ref -eq "latest") { "latest" } else { "v" + $ref }
 $ghcr = "ghcr.io/imrutz/spotrust:" + $ref
 
 Write-Host ""
-Write-Host "  Spotrust installer (all-in-one)" -ForegroundColor Cyan
+Write-Host "  SpotRust installer (all-in-one)" -ForegroundColor Cyan
 Write-Host "  --------------------------------"
 Write-Host "  release : $label"
 Write-Host "  source  : $ghcr ($asset)"
@@ -185,11 +185,11 @@ try {
 $sizeMb = [Math]::Round((Get-Item -LiteralPath $tmp).Length / 1MB, 2)
 Write-Host "ok ($sizeMb MB)"
 
-# Make sure the download is a working Spotrust binary before touching an existing install.
+# Make sure the download is a working SpotRust binary before touching an existing install.
 $probe = & $tmp version 2>&1 | Out-String
 if (($LASTEXITCODE -ne 0) -or ($probe -notmatch "spotrust")) {
     Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-    throw "The downloaded file did not run as Spotrust: $($probe.Trim())"
+    throw "The downloaded file did not run as SpotRust: $($probe.Trim())"
 }
 Write-Host "  verify  : $((($probe.Trim() -split "`r?`n")[0]))"
 
@@ -229,7 +229,7 @@ if (-not $NoSpotify) {
         Write-Host "  Spotify $PINNED installed."
     } elseif ($version -ne $PINNED -and -not (Test-SplitClient $spApp)) {
         $shown = if ($version) { $version } else { "unknown version" }
-        Write-Host ("  Spotify " + $shown + " is installed, but Spotrust patches " + $PINNED + ".")
+        Write-Host ("  Spotify " + $shown + " is installed, but SpotRust patches " + $PINNED + ".")
         Write-Host ("  Reinstalling Spotify " + $PINNED + " cleanly (your login data is kept)...")
         Stop-Spotify
         # Move the old client aside instead of patching on top of files from another build:
@@ -265,7 +265,7 @@ if (-not $NoSpotify) {
             Write-Host "  ----------"
             & $target --path $spApp autopatch --install
             if ($LASTEXITCODE -eq 0) {
-                Write-Host "  Task 'SpotrustAutoPatch' re-patches Spotify after client updates and self-updates Spotrust daily."
+                Write-Host "  Task 'SpotrustAutoPatch' re-patches Spotify after client updates and self-updates SpotRust daily."
             } else {
                 Write-Host "  Warning: could not register the auto-patch task (you can run 'spotrust autopatch --install' later)."
             }
@@ -275,13 +275,13 @@ if (-not $NoSpotify) {
 
 Write-Host ""
 if ($NoSpotify) {
-    Write-Host "  Done. Spotrust is installed. Run:" -ForegroundColor Green
+    Write-Host "  Done. SpotRust is installed. Run:" -ForegroundColor Green
     Write-Host "    spotrust patch      # back up, patch and verify your Spotify client"
 } elseif ($NoPatch) {
-    Write-Host "  Done. Spotrust is installed and Spotify is ready. Run:" -ForegroundColor Green
+    Write-Host "  Done. SpotRust is installed and Spotify is ready. Run:" -ForegroundColor Green
     Write-Host "    spotrust patch      # back up, patch and verify your Spotify client"
 } else {
-    Write-Host "  Done. Spotrust is installed and Spotify is patched. Start Spotify to use it." -ForegroundColor Green
+    Write-Host "  Done. SpotRust is installed and Spotify is patched. Start Spotify to use it." -ForegroundColor Green
 }
 Write-Host "    spotrust status     # check your Spotify install"
 Write-Host "    spotrust verify     # verify the patched archive and binaries"
