@@ -24,11 +24,6 @@ dependencies.
 </p>
 
 <p align="center">
-  <b>English</b> &nbsp;•&nbsp;
-  <a href="./README.id.md">Bahasa Indonesia</a>
-</p>
-
-<p align="center">
   <a href="#features">Features</a> &nbsp;•&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;•&nbsp;
   <a href="#patches">Patches</a> &nbsp;•&nbsp;
