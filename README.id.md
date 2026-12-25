@@ -103,7 +103,7 @@ menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi 
 sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.1.0 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.1 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
@@ -115,10 +115,10 @@ Isi rilis yang sama (`spotrust.exe`, `install.ps1`, kedua README, `LICENSE`) jug
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.0 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.1 -o spotrust
 ```
 
-Tag: `0.1.0`, `v0.1.0`, `latest` — halaman paket:
+Tag: `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source
@@ -212,11 +212,12 @@ Kode keluar: `0` sukses, `1` error runtime (Spotify tidak ditemukan, patch gagal
 - `restore` mengembalikan byte asli persis seperti semula (diverifikasi oleh test).
 - Jika Spotify update dan mengganti `xpui.spa`, `status` menampilkan `not patched (backup ready)` — jalankan `spotrust patch` lagi setelah update.
 - Tidak ada apa pun di luar direktori `Apps` Spotify yang disentuh. Tanpa pengaturan, panggilan jaringan, atau proses latar belakang.
+- Sudah ter-patch dengan [SpotX](https://github.com/SpotX-Official/SpotX)? SpotX menyimpan klien asli yang belum tersentuh sebagai `Apps\xpui.bak`. Jika `spotrust status` melihat `xpui.spa` ter-patch SpotX di samping `xpui.bak` yang bersih, `spotrust patch` memakai arsip asli itu sebagai basis (dan mencadangkannya sebagai `xpui.spa.spotrust.bak`) alih-alih menumpuk di atas hasil edit SpotX, sehingga hasilnya patch Spotrust yang bersih. Tanpa `xpui.bak` yang bersih, Spotrust kembali menambal di atasnya dan melaporkan patch yang sudah ada tanpa menduplikasinya.
 
 ## Pengembangan
 
 ```powershell
-cargo test                               # 13 test (5 unit + 8 integrasi CLI)
+cargo test                               # 16 test (5 unit + 11 integrasi CLI)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

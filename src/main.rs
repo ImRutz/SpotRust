@@ -35,6 +35,8 @@ PATCH OPTIONS:
 RESTORE OPTIONS:
     -p, --path <dir>     Spotify install directory
     --remove-backup      Delete the backup after restoring
+    --no-stop            Do not close a running Spotify.exe before restoring
+    -y, --yes            Do not ask for confirmation
 
 EXAMPLES:
     spotrust patch
@@ -178,6 +180,13 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
     if outcome.restored_first {
         ok_line("existing patch restored from backup first");
     }
+    if outcome.used_spotx_backup {
+        ok_line(
+            "SpotX patch detected - using its original archive Apps/xpui.bak as the clean base",
+        );
+    } else if outcome.spotx_detected {
+        ok_line("SpotX patch detected - no clean Apps/xpui.bak, patching on top of it");
+    }
     if outcome.backup_created {
         ok_line("backup saved: Apps/xpui.spa.spotrust.bak");
     } else if outcome.restored_first {
@@ -190,10 +199,13 @@ fn print_outcome(outcome: &PatchOutcome, cli: &Cli) {
     println!(
         "  patched {} with {} patch groups:",
         report.js_entry,
-        report.applied.len()
+        report.applied.len() + report.already_applied.len()
     );
     for (name, count) in &report.applied {
         println!("    + {name:<34} {count}x");
+    }
+    for name in &report.already_applied {
+        println!("    + {name:<34} already applied");
     }
     if !report.skipped.is_empty() {
         println!("  skipped (pattern absent in this Spotify build):");
@@ -272,12 +284,20 @@ fn cmd_patch(cli: &Cli) -> Result<i32> {
 
 fn cmd_restore(cli: &Cli) -> Result<i32> {
     let paths = spotrust::paths::resolve_install_dir(cli.path.as_deref())?;
-    if process_running("Spotify.exe")
-        && !cli.no_stop
-        && !cli.yes
-        && ask("Spotify is running. Close it now?")
-    {
-        kill_process("Spotify.exe");
+    let running = process_running("Spotify.exe");
+    if running && cli.no_stop {
+        println!(
+            "  note    : Spotify.exe is running and --no-stop was given; restart it after restoring"
+        );
+    } else if running {
+        let stop = cli.yes || ask("Spotify is running. Close it now?");
+        if stop {
+            if kill_process("Spotify.exe") {
+                ok_line("Spotify.exe closed");
+            } else {
+                println!("  warning : could not close Spotify.exe (close it manually)");
+            }
+        }
     }
     let restored = restore(&paths)?;
     if !restored {
@@ -296,6 +316,7 @@ fn cmd_restore(cli: &Cli) -> Result<i32> {
 
 fn print_status(st: &Status) {
     let label = match st.state {
+        BackupState::Missing if st.spotx_patched => "patched by SpotX (no Spotrust backup yet)",
         BackupState::Missing => "not patched (no backup yet)",
         BackupState::Present => "not patched (backup ready)",
         BackupState::Patched => "patched",
@@ -304,11 +325,26 @@ fn print_status(st: &Status) {
     println!("Spotrust {VERSION} · status");
     println!("  spotify   : {}", st.paths.dir.display());
     println!("  state     : {label}");
+    if st.spotx_patched {
+        println!(
+            "  spotx     : detected ({})",
+            if st.spotx_backup {
+                "clean base available: Apps/xpui.bak"
+            } else {
+                "no Apps/xpui.bak - next patch applies on top"
+            }
+        );
+    }
     println!(
-        "  xpui.spa  : {} ({} entries, {} )",
+        "  xpui.spa  : {} ({} entries, {} {})",
         human_size(st.spa_size),
         st.entries,
-        st.js_entry.as_deref().unwrap_or("no js entry")
+        st.js_entry.as_deref().unwrap_or("no js entry"),
+        if st.js_entry.is_some() {
+            format!("· {}", human_size(st.js_bytes as u64))
+        } else {
+            String::new()
+        }
     );
     println!(
         "  backup    : {}",
@@ -354,10 +390,19 @@ fn print_verify(v: &VerifyReport) {
     println!("  helper css       : {}", mark(v.helper_css));
     println!("  index.html links : {}", mark(v.index_links_helper));
     println!("  css rules        : {}", mark(v.css_has_rules));
+    if v.spotx_patched {
+        println!("  spotx patch      : detected");
+    }
+    let healthy = v.is_ok();
+    let not_spotrust = !v.marker_in_js && !v.helper_js && !v.helper_css && !v.index_links_helper;
     println!(
         "  result           : {}",
-        if v.is_ok() {
+        if healthy {
             "patched archive is healthy"
+        } else if not_spotrust && v.spotx_patched {
+            "not patched by Spotrust (SpotX patch detected)"
+        } else if not_spotrust {
+            "not patched by Spotrust"
         } else {
             "problems found"
         }

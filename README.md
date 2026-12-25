@@ -112,7 +112,7 @@ checks that it runs, installs it to `%LOCALAPPDATA%\Programs\Spotrust`, and adds
 user `PATH` (open a new terminal afterwards). Installer options when run as a file:
 
 ```powershell
-.\install.ps1 -Version v0.1.0 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.1.1 -InstallDir "D:\Tools\Spotrust" -NoPath
 ```
 
 **Manual download:** grab `spotrust.exe` (or the `.zip`) from the
@@ -124,10 +124,10 @@ The same release payload (`spotrust.exe`, `install.ps1`, both READMEs, `LICENSE`
 OCI package on GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.1.0 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.1.1 -o spotrust
 ```
 
-Tags: `0.1.0`, `v0.1.0`, `latest` — package page:
+Tags: `0.1.1`, `0.1.0`, `v0.1.0`, `latest` — package page:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source
@@ -223,11 +223,12 @@ to restore), `2` invalid CLI arguments.
 - `restore` puts the exact original bytes back (verified by tests).
 - If Spotify updates and replaces `xpui.spa`, `status` shows `not patched (backup ready)` — run `spotrust patch` again after updating.
 - Nothing outside the Spotify `Apps` directory is touched. No settings, network calls or background processes.
+- Already patched with [SpotX](https://github.com/SpotX-Official/SpotX)? SpotX keeps the untouched client as `Apps\xpui.bak`. When `spotrust status` sees a SpotX-patched `xpui.spa` next to a clean `xpui.bak`, `spotrust patch` uses that original archive as the base (and backs it up as `xpui.spa.spotrust.bak`) instead of layering on top of SpotX's edits, so the result is a clean Spotrust patch. Without a clean `xpui.bak`, Spotrust falls back to patching on top and reports patches already present instead of duplicating them.
 
 ## Development
 
 ```powershell
-cargo test                               # 13 tests (5 unit + 8 CLI integration)
+cargo test                               # 16 tests (5 unit + 11 CLI integration)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

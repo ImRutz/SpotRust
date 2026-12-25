@@ -36,6 +36,11 @@ pub struct PatchOutcome {
     pub restored_first: bool,
     /// A fresh backup of the original archive was created in this run.
     pub backup_created: bool,
+    /// SpotX was detected on `xpui.spa` and the original archive SpotX kept as
+    /// `Apps/xpui.bak` was used as the clean base for Spotrust's patches.
+    pub used_spotx_backup: bool,
+    /// `xpui.spa` carried a SpotX patch when the run started.
+    pub spotx_detected: bool,
     pub report: PatchReport,
 }
 
@@ -48,7 +53,12 @@ pub struct Status {
     pub backup_size: u64,
     pub entries: usize,
     pub js_entry: Option<String>,
+    pub js_bytes: usize,
     pub has_helper: bool,
+    /// `xpui.spa` carries a SpotX patch.
+    pub spotx_patched: bool,
+    /// SpotX's original archive (`Apps/xpui.bak`) exists next to `xpui.spa`.
+    pub spotx_backup: bool,
 }
 
 /// Integrity report from `spotrust verify`.
@@ -61,6 +71,8 @@ pub struct VerifyReport {
     pub helper_css: bool,
     pub index_links_helper: bool,
     pub css_has_rules: bool,
+    /// `xpui.spa` carries a SpotX patch.
+    pub spotx_patched: bool,
     pub js_bytes: usize,
     pub css_bytes: usize,
 }
@@ -92,8 +104,15 @@ where
     F: FnOnce(&SpotifyPaths) -> Result<()>,
 {
     let state = backup_state(paths)?;
+    let current = SpaArchive::read(&paths.spa())?;
+    let spotx_detected = patch::spotx_patched(&current);
     let mut restored_first = false;
     let mut backup_created = false;
+    let mut used_spotx_backup = false;
+    // Archive to patch: normally xpui.spa, or the stock original SpotX kept as
+    // Apps/xpui.bak when the live archive was rewritten by SpotX.
+    let mut base_archive: Option<std::path::PathBuf> = None;
+
     match state {
         BackupState::PatchedWithoutBackup => {
             return Err(SpotrustError::NotPatched(
@@ -104,15 +123,37 @@ where
             restore_backup(paths)?;
             restored_first = true;
         }
-        BackupState::Missing => {
-            create_backup(paths)?;
-            backup_created = true;
+        BackupState::Missing | BackupState::Present => {
+            let stock_base = if spotx_detected {
+                let bak = paths.spotx_backup_spa();
+                match SpaArchive::read(&bak) {
+                    Ok(archive) if patch::looks_unpatched_stock(&archive) => Some(bak),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if let Some(stock_path) = stock_base {
+                // SpotX rewrote xpui.spa, so our patterns would miss snippets
+                // SpotX already replaced. Patch from SpotX's untouched original
+                // instead and keep it as the Spotrust backup.
+                let backup = paths.backup_spa();
+                std::fs::copy(&stock_path, &backup).map_err(|e| SpotrustError::io(&backup, e))?;
+                if state == BackupState::Missing {
+                    backup_created = true;
+                }
+                used_spotx_backup = true;
+                base_archive = Some(stock_path);
+            } else if state == BackupState::Missing {
+                create_backup(paths)?;
+                backup_created = true;
+            }
         }
-        BackupState::Present => {}
     }
 
+    let source_path = base_archive.unwrap_or_else(|| paths.spa());
     let result = (|| -> Result<PatchReport> {
-        let mut archive = SpaArchive::read(&paths.spa())?;
+        let mut archive = SpaArchive::read(&source_path)?;
         let report = patch::patch_archive(&mut archive, opt)?;
         before_write(paths)?;
         archive.save(&paths.spa())?;
@@ -123,13 +164,18 @@ where
         Ok(report) => Ok(PatchOutcome {
             restored_first,
             backup_created,
+            used_spotx_backup,
+            spotx_detected,
             report,
         }),
         Err(e) => {
             // Roll back a backup we created in this run so the install is not
             // left in a half-patched state.
             if backup_created {
-                let _ = restore_backup(paths);
+                if !used_spotx_backup || !paths.spa().is_file() {
+                    let _ = restore_backup(paths);
+                }
+                let _ = remove_backup(paths);
             }
             Err(e)
         }
@@ -156,13 +202,22 @@ pub fn status(paths: &SpotifyPaths) -> Result<Status> {
     let state = backup_state(paths)?;
     let archive = SpaArchive::read(&paths.spa())?;
     let helper = format!("{}/{}", patch::HELPER_DIR, patch::HELPER_JS_NAME);
+    let js_entry = patch::main_js_entry(&archive).map(str::to_string);
+    let js_bytes = js_entry
+        .as_deref()
+        .and_then(|name| archive.get(name))
+        .map(|entry| entry.data.len())
+        .unwrap_or(0);
     Ok(Status {
         state,
         spa_size: backup::file_size(&paths.spa()),
         backup_size: backup::file_size(&paths.backup_spa()),
         entries: archive.entries.len(),
-        js_entry: patch::main_js_entry(&archive).map(str::to_string),
+        spotx_patched: patch::spotx_patched(&archive),
+        spotx_backup: paths.spotx_backup_spa().is_file(),
         has_helper: archive.get(&helper).is_some(),
+        js_entry,
+        js_bytes,
         paths: paths.clone(),
     })
 }
@@ -217,6 +272,7 @@ pub fn verify(paths: &SpotifyPaths) -> Result<VerifyReport> {
             patch::HELPER_CSS_NAME
         )),
         css_has_rules,
+        spotx_patched: patch::spotx_patched(&archive),
         js_bytes: js.len(),
         css_bytes: css.len(),
     })

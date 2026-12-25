@@ -25,6 +25,12 @@ impl SpotifyPaths {
         self.dir.join("Apps").join("xpui.spa.spotrust.bak")
     }
 
+    /// Original archive kept by SpotX (`Apps/xpui.bak`), if SpotX was ever run
+    /// on this install.
+    pub fn spotx_backup_spa(&self) -> PathBuf {
+        self.dir.join("Apps").join("xpui.bak")
+    }
+
     pub fn unzipped_xpui_dir(&self) -> PathBuf {
         self.dir.join("Apps").join("xpui")
     }

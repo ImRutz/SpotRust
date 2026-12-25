@@ -332,3 +332,197 @@ fn library_patch_reports_applied_groups() {
 
     let _ = fs::remove_dir_all(&spotify);
 }
+
+/// An archive shaped like a Spotify client SpotX already patched: the required
+/// snippets were replaced by SpotX's own injections, the JS ends with SpotX's
+/// marker, and the `spotx-helper/` script is linked from `index.html`.
+fn spotx_patched_archive() -> SpaArchive {
+    let mut archive = spotrust::sample::sample_archive();
+    let mut js = spotrust::sample::sample_js();
+    js = js.replace("e.adsEnabled=!0", "e.adsEnabled=!1");
+    js = js.replace(
+        "this.productStateApi=e,this.cache=t,this.productStateApi.subValues()",
+        "this.productStateApi=e,e?.putOverridesValues?.({pairs:{ads:'0'}}),this.cache=t",
+    );
+    js = js.replace(
+        "let r={configuration:e.getRemoteConfigResolver(),foo:1};return r;",
+        "let r={configuration:e.getRemoteConfigResolver(),foo:1};const experiments={enable:[],disable:[],custom:[]};(window.Spotx??={}).RemoteExp=1;return r;",
+    );
+    js.push_str("// Patched by SpotX");
+    archive.set("xpui.js", js.into_bytes());
+    archive.insert(
+        "spotx-helper/checkVersion.js",
+        b"(function(){})();".to_vec(),
+        false,
+    );
+    let html = format!(
+        "{}<script defer=\"defer\" src=\"/spotx-helper/checkVersion.js\"></script></body></html>",
+        spotrust::sample::sample_html().trim_end_matches("</body></html>")
+    );
+    archive.set("index.html", html.into_bytes());
+    archive
+}
+
+#[test]
+fn spotx_patched_install_uses_stock_xpui_bak_as_clean_base() {
+    let (spotify, spa) = sample_install("spotx_base");
+    let p = spotify.to_string_lossy().to_string();
+    let stock = fs::read(&spa).unwrap();
+    // SpotX keeps the untouched original as Apps/xpui.bak.
+    let spotx_bak = spotify.join("Apps").join("xpui.bak");
+    fs::write(&spotx_bak, &stock).unwrap();
+    // ... and its patched archive lives at Apps/xpui.spa.
+    fs::write(&spa, spotx_patched_archive().to_bytes().unwrap()).unwrap();
+    let spotx_spa = fs::read(&spa).unwrap();
+
+    let st = run(&["--path", &p, "status"]);
+    let text = stdout(&st);
+    assert!(text.contains("patched by SpotX"), "{text}");
+    assert!(
+        text.contains("clean base available: Apps/xpui.bak"),
+        "{text}"
+    );
+
+    let v = run(&["--path", &p, "verify"]);
+    assert_eq!(v.status.code(), Some(1));
+    let text = stdout(&v);
+    assert!(text.contains("SpotX patch detected"), "{text}");
+    assert!(text.contains("not patched by Spotrust"), "{text}");
+
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert!(
+        text.contains("using its original archive Apps/xpui.bak"),
+        "{text}"
+    );
+    assert!(!text.contains("already applied"), "{text}");
+    let has_line = |name: &str, suffix: &str| {
+        text.lines()
+            .any(|l| l.contains(name) && l.trim_end().ends_with(suffix))
+    };
+    assert!(has_line("free.emptyblock", "1x"), "{text}");
+    assert!(has_line("VariousJs.product_state", "1x"), "{text}");
+    assert!(has_line("others.ForcedExp", "1x"), "{text}");
+    assert!(text.contains("verified: archive readable"), "{text}");
+
+    // Backup is the stock original, and so is the spotx backup (untouched).
+    let backup = spotify.join("Apps").join("xpui.spa.spotrust.bak");
+    assert_eq!(fs::read(&backup).unwrap(), stock);
+    assert_eq!(fs::read(&spotx_bak).unwrap(), stock);
+
+    // The patched archive is built from stock, not from SpotX's rewrite.
+    let patched = SpaArchive::read(&spa).unwrap();
+    let js = String::from_utf8(patched.get("xpui.js").unwrap().data.clone()).unwrap();
+    assert!(js.contains("// Patched by Spotrust"), "{js}");
+    assert!(!js.contains("// Patched by SpotX"), "{js}");
+    assert!(js.contains("min-width: 9999990px"), "{js}");
+    assert!(patched.get("spotx-helper/checkVersion.js").is_none());
+    let html = String::from_utf8(patched.get("index.html").unwrap().data.clone()).unwrap();
+    assert!(!html.contains("spotx-helper"), "{html}");
+    // The patch signatures must not be duplicated.
+    let product_calls = js.matches("putOverridesValues?.(").count();
+    assert!(product_calls >= 1);
+    assert!(patched.get("spotrust/spotrust.js").is_some());
+    assert_ne!(fs::read(&spa).unwrap(), spotx_spa);
+
+    let v = run(&["--path", &p, "verify"]);
+    assert!(v.status.success(), "{}", stdout(&v));
+    assert!(stdout(&v).contains("patched archive is healthy"));
+
+    let r = run(&["--path", &p, "restore", "--remove-backup"]);
+    assert!(r.status.success(), "{}", stderr(&r));
+    assert_eq!(fs::read(&spa).unwrap(), stock);
+    assert!(!backup.exists());
+
+    let _ = fs::remove_dir_all(&spotify);
+}
+
+#[test]
+fn spotx_patched_install_without_bak_patches_on_top() {
+    let (spotify, spa) = sample_install("spotx_ontop");
+    let p = spotify.to_string_lossy().to_string();
+    fs::write(&spa, spotx_patched_archive().to_bytes().unwrap()).unwrap();
+    let spotx_spa = fs::read(&spa).unwrap();
+
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert!(
+        text.contains("no clean Apps/xpui.bak, patching on top"),
+        "{text}"
+    );
+    let has_line = |name: &str, suffix: &str| {
+        text.lines()
+            .any(|l| l.contains(name) && l.trim_end().ends_with(suffix))
+    };
+    assert!(has_line("free.emptyblock", "already applied"), "{text}");
+    assert!(
+        has_line("VariousJs.product_state", "already applied"),
+        "{text}"
+    );
+    assert!(has_line("others.ForcedExp", "already applied"), "{text}");
+    assert!(text.contains("verified: archive readable"), "{text}");
+
+    // Already-injected snippets must not be inserted a second time: a duplicate
+    // `const experiments` is a SyntaxError that would break Spotify's bundle.
+    let patched = SpaArchive::read(&spa).unwrap();
+    let js = String::from_utf8(patched.get("xpui.js").unwrap().data.clone()).unwrap();
+    assert_eq!(js.matches("const experiments=").count(), 1, "{js}");
+    assert_eq!(js.matches("putOverridesValues?.(").count(), 1, "{js}");
+    assert!(js.contains("// Patched by Spotrust"));
+    assert!(patched.get("spotrust/spotrust.js").is_some());
+
+    let v = run(&["--path", &p, "verify"]);
+    assert!(v.status.success(), "{}", stdout(&v));
+
+    let backup = spotify.join("Apps").join("xpui.spa.spotrust.bak");
+    assert_eq!(fs::read(&backup).unwrap(), spotx_spa);
+    let r = run(&["--path", &p, "restore", "--remove-backup"]);
+    assert!(r.status.success(), "{}", stderr(&r));
+    assert_eq!(fs::read(&spa).unwrap(), spotx_spa);
+
+    let _ = fs::remove_dir_all(&spotify);
+}
+
+#[test]
+fn failed_first_patch_leaves_no_backup_and_original_archive() {
+    let (spotify, spa) = sample_install("rollback");
+    let p = spotify.to_string_lossy().to_string();
+    // Drop the snippet the required free.emptyblock patch needs.
+    let mut archive = SpaArchive::read(&spa).unwrap();
+    let js = String::from_utf8(archive.get("xpui.js").unwrap().data.clone())
+        .unwrap()
+        .replace("adsEnabled=!0", "adsEnabled=!2");
+    archive.set("xpui.js", js.into_bytes());
+    fs::write(&spa, archive.to_bytes().unwrap()).unwrap();
+    let original = fs::read(&spa).unwrap();
+
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("pattern not found: free.emptyblock"),
+        "{}",
+        stderr(&out)
+    );
+
+    let backup = spotify.join("Apps").join("xpui.spa.spotrust.bak");
+    assert!(!backup.exists(), "failed first patch left a backup behind");
+    assert_eq!(fs::read(&spa).unwrap(), original);
+    let st = run(&["--path", &p, "status"]);
+    assert!(
+        stdout(&st).contains("state     : not patched (no backup yet)"),
+        "{}",
+        stdout(&st)
+    );
+
+    // Retrying after the snippet is back must create a fresh backup from the
+    // still-untouched original and succeed.
+    fs::write(&spa, spotrust::sample::sample_archive().to_bytes().unwrap()).unwrap();
+    let out = run(&["--path", &p, "patch", "-y"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).contains("backup saved"));
+    assert!(backup.exists());
+
+    let _ = fs::remove_dir_all(&spotify);
+}

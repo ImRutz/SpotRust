@@ -9,6 +9,12 @@ use crate::zipfile::SpaArchive;
 /// Marker appended to the patched JavaScript entry; `backup_state` looks for it.
 pub const MARKER: &str = "// Patched by Spotrust";
 
+/// Marker SpotX appends to `xpui.js`; used to recognise a SpotX-patched client.
+pub const SPOTX_MARKER: &str = "// Patched by SpotX";
+
+/// Folder SpotX adds inside `xpui.spa` for its helper scripts.
+pub const SPOTX_HELPER_DIR: &str = "spotx-helper";
+
 /// Folder inside `xpui.spa` that receives the helper script and stylesheet.
 pub const HELPER_DIR: &str = "spotrust";
 pub const HELPER_JS_NAME: &str = "spotrust.js";
@@ -72,6 +78,8 @@ pub struct PatchReport {
     pub applied: Vec<(String, usize)>,
     /// Optional patches whose pattern was absent in this Spotify build.
     pub skipped: Vec<String>,
+    /// Required patches that were already applied (e.g. on top of a SpotX patch).
+    pub already_applied: Vec<String>,
     /// ForcedExp / product_state / helper injections.
     pub injected: Vec<String>,
     /// Characters appended to the stylesheet.
@@ -87,6 +95,78 @@ impl PatchReport {
             self.skipped.len(),
             self.injected.len()
         )
+    }
+}
+
+/// True when the archive carries a patch applied by SpotX (marker in the main
+/// JavaScript entry, the `spotx-helper/` folder, or its links in `index.html`).
+pub fn spotx_patched(archive: &SpaArchive) -> bool {
+    let marker_hit = main_js_entry(archive)
+        .and_then(|name| archive.get(name))
+        .map(|entry| {
+            entry
+                .data
+                .windows(SPOTX_MARKER.len())
+                .any(|w| w == SPOTX_MARKER.as_bytes())
+        })
+        .unwrap_or(false);
+    if marker_hit {
+        return true;
+    }
+    let helper_prefix = format!("{SPOTX_HELPER_DIR}/");
+    if archive
+        .entries
+        .iter()
+        .any(|e| e.name.starts_with(&helper_prefix))
+    {
+        return true;
+    }
+    archive
+        .get("index.html")
+        .map(|html| String::from_utf8_lossy(&html.data).contains(&format!("/{SPOTX_HELPER_DIR}/")))
+        .unwrap_or(false)
+}
+
+/// Required patterns whose presence means the archive is an unpatched, patchable
+/// stock client rather than something another patcher already rewrote.
+pub fn looks_unpatched_stock(archive: &SpaArchive) -> bool {
+    if spotx_patched(archive) {
+        return false;
+    }
+    let Some(entry) = main_js_entry(archive).and_then(|name| archive.get(name)) else {
+        return false;
+    };
+    let Ok(js) = String::from_utf8(entry.data.clone()) else {
+        return false;
+    };
+    if js.contains(MARKER) {
+        return false;
+    }
+    for pattern in [
+        r"\b(adsEnabled[:=])!0",
+        PRODUCT_STATE_PATTERN,
+        FORCED_EXP_PATTERN,
+    ] {
+        if rewriter::count_matches(&js, pattern).unwrap_or(0) == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// True when `name`'s patch is already present in `source` even though the raw
+/// pattern no longer matches (SpotX replaces some snippets with its own).
+fn already_applied(source: &str, name: &str) -> bool {
+    match name {
+        "free.emptyblock" => {
+            rewriter::count_matches(source, r"\b(adsEnabled[:=])!1").unwrap_or(0) > 0
+        }
+        // Stock xpui.js defines `putOverridesValues(...)` and a
+        // `putOverridesValues:` descriptor; only a patch inserts the optional
+        // call `putOverridesValues?.(...)`.
+        "VariousJs.product_state" => source.contains("putOverridesValues?.("),
+        "others.ForcedExp" => source.contains("RemoteExp"),
+        _ => false,
     }
 }
 
@@ -235,8 +315,12 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
                 .map_err(|e| SpotrustError::InvalidRegex(format!("{}: {e}", patch.name)))?;
         if count == 0 {
             if patch.required {
+                if already_applied(&source, patch.name) {
+                    report.already_applied.push(patch.name.to_string());
+                    continue;
+                }
                 return Err(SpotrustError::PatternNotFound(format!(
-                    "{} ({} in {}) — this Spotify build may be newer than Spotrust; nothing was written",
+                    "{} ({} in {}) - this Spotify build may be newer than Spotrust; nothing was written",
                     patch.name, patch.pattern, js_entry
                 )));
             }
@@ -252,29 +336,44 @@ pub fn patch_archive(archive: &mut SpaArchive, opt: &Options) -> Result<PatchRep
     }
 
     // product_state: Premium overrides (ads off, premium catalogue, cache limit).
-    let template = product_state_template(&opt);
-    let (edited, count) = rewriter::replace_all(&js, PRODUCT_STATE_PATTERN, &template, 0)
-        .map_err(|e| SpotrustError::InvalidRegex(format!("product_state: {e}")))?;
-    if count == 0 {
-        return Err(SpotrustError::PatternNotFound(format!(
-            "product_state in {js_entry} — this Spotify build may be newer than Spotrust; nothing was written"
-        )));
+    // Skipped when a previous patcher (SpotX) already injected the overrides,
+    // because the pattern no longer matches and re-inserting would duplicate it.
+    if already_applied(&js, "VariousJs.product_state") {
+        report
+            .already_applied
+            .push("VariousJs.product_state".to_string());
+    } else {
+        let template = product_state_template(&opt);
+        let (edited, count) = rewriter::replace_all(&js, PRODUCT_STATE_PATTERN, &template, 0)
+            .map_err(|e| SpotrustError::InvalidRegex(format!("product_state: {e}")))?;
+        if count == 0 {
+            return Err(SpotrustError::PatternNotFound(format!(
+                "product_state in {js_entry} - this Spotify build may be newer than Spotrust; nothing was written"
+            )));
+        }
+        js = edited;
+        report
+            .applied
+            .push(("VariousJs.product_state".to_string(), count));
     }
-    js = edited;
-    report
-        .applied
-        .push(("VariousJs.product_state".to_string(), count));
 
     // ForcedExp: remote-config experiment overrides (disables upsell experiments etc.).
-    let (edited, count) = rewriter::replace_all(&js, FORCED_EXP_PATTERN, &forced_exp_template(), 0)
-        .map_err(|e| SpotrustError::InvalidRegex(format!("ForcedExp: {e}")))?;
-    if count == 0 {
-        return Err(SpotrustError::PatternNotFound(format!(
-            "ForcedExp in {js_entry} — this Spotify build may be newer than Spotrust; nothing was written"
-        )));
+    // Skipped when already injected: a second `const experiments` in the same
+    // scope is a JavaScript SyntaxError.
+    if already_applied(&js, "others.ForcedExp") {
+        report.already_applied.push("others.ForcedExp".to_string());
+    } else {
+        let (edited, count) =
+            rewriter::replace_all(&js, FORCED_EXP_PATTERN, &forced_exp_template(), 0)
+                .map_err(|e| SpotrustError::InvalidRegex(format!("ForcedExp: {e}")))?;
+        if count == 0 {
+            return Err(SpotrustError::PatternNotFound(format!(
+                "ForcedExp in {js_entry} - this Spotify build may be newer than Spotrust; nothing was written"
+            )));
+        }
+        js = edited;
+        report.applied.push(("others.ForcedExp".to_string(), count));
     }
-    js = edited;
-    report.applied.push(("others.ForcedExp".to_string(), count));
 
     // Marker comment at the end of the JS entry.
     if !js.contains(MARKER) {
