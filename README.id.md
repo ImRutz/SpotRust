@@ -10,7 +10,7 @@
 
 **Patcher ad-block bergaya SpotX untuk klien desktop Spotify — ditulis dalam Rust.**
 
-Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambahkan patch ad-block dan perilaku premium ke JavaScript/CSS yang sudah diminifikasi, menyuntikkan helper runtime kecil, dan menyimpan cadangan file asli sehingga semuanya bisa dibatalkan dengan satu perintah. Ini satu binary native tanpa PowerShell, tanpa Node.js, dan tanpa dependensi runtime.
+Spotrust mem-patch bundle `xpui.spa` milik Spotify langsung di disk: ia menambahkan patch ad-block dan perilaku premium ke JavaScript/CSS yang sudah diminifikasi, menyuntikkan helper runtime kecil, dan menyimpan cadangan file asli sehingga semuanya bisa dibatalkan dengan satu perintah.
 
 Spotrust juga dirancang untuk berdampingan dengan **SpotX**: pada klien yang sudah ter-patch SpotX ia membangun ulang dari `Apps\xpui.bak` bersih milik SpotX (atau menambal di atasnya tanpa duplikasi bila file itu tidak ada), dan pengguna Windows bisa mem-patch atau me-restore lewat launcher `.bat` sekali klik bergaya SpotX — `Spotrust.bat`, `Spotrust_Auto.bat`, `Uninstall.bat` — yang selalu mengambil dan mengganti binary rilis terbaru dan, di PC yang belum punya Spotify, memasang build Spotify yang diketahui cocok terlebih dahulu.
 
@@ -118,7 +118,7 @@ sebagai file:
 ### Launcher `.bat` sekali klik (Windows)
 
 Lebih suka klik dua kali daripada mengetik perintah? Ambil file `.bat` dari root repo (atau dari
-[rilis terbaru](https://github.com/ImRutz/Spotrust/releases/latest)) lalu jalankan - tanpa PowerShell, tanpa toolchain:
+[rilis terbaru](https://github.com/ImRutz/Spotrust/releases/latest)) lalu jalankan - tanpa kompilasi, tanpa instal:
 
 | File | Fungsinya |
 |------|-----------|

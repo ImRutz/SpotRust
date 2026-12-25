@@ -13,8 +13,7 @@
 Spotrust patches Spotify's `xpui.spa` bundle directly on disk: it adds ad-block and
 premium-behaviour patches to the minified JavaScript/CSS, injects a tiny runtime
 helper, and keeps a backup of the original so you can undo everything with one
-command. It's a single native binary with no PowerShell, no Node.js and no runtime
-dependencies.
+command.
 
 It is also built to live alongside **SpotX**: on a SpotX-patched client it rebuilds
 from SpotX's clean `Apps\xpui.bak` (falling back to patching on top without
@@ -131,7 +130,7 @@ user `PATH` (open a new terminal afterwards). Installer options when run as a fi
 ### One-click `.bat` launchers (Windows)
 
 Prefer a double-click over typing commands? Grab a `.bat` from the repo root (or from the
-[latest release](https://github.com/ImRutz/Spotrust/releases/latest)) and run it - no PowerShell, no toolchain:
+[latest release](https://github.com/ImRutz/Spotrust/releases/latest)) and run it - nothing to compile, nothing to install:
 
 | File | What it does |
 |------|--------------|
