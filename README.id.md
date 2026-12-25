@@ -147,21 +147,28 @@ Patch **dibatasi versi berdasarkan konten, bukan berdasarkan nomor versi**: seti
 
 ## Instalasi / build
 
-### Instalasi cepat (binary siap pakai, Windows)
+### Instalasi cepat (all-in-one, Windows)
 
-Tempel ini di PowerShell — tidak perlu toolchain Rust:
+Tempel ini di PowerShell — tidak perlu toolchain Rust. Skrip ini memasang Spotrust, memastikan klien
+desktop Spotify yang bisa di-patch terpasang, mem-patch-nya, lalu memverifikasi hasilnya:
 
 ```powershell
 irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
 ```
 
-Skrip ini mengunduh `spotrust.exe` dari [rilis terbaru](https://github.com/ImRutz/Spotrust/releases/latest),
-memeriksa bahwa binary-nya bisa dijalankan, memasangnya ke `%LOCALAPPDATA%\Programs\Spotrust`, lalu
-menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya). Opsi installer saat dijalankan
-sebagai file:
+Yang dilakukan skrip:
+
+1. mengunduh `spotrust.exe` dari [rilis terbaru](https://github.com/ImRutz/Spotrust/releases/latest) dan memeriksa bahwa binary-nya bisa dijalankan,
+2. memasangnya ke `%LOCALAPPDATA%\Programs\Spotrust` dan menambahkan folder itu ke `PATH` pengguna (buka terminal baru setelahnya),
+3. memastikan klien Spotify yang bisa di-patch tersedia: belum ada → mengunduh dan memasang Spotify 1.2.63.394 secara senyap; klien split-layout modern (1.2.64+) → dibiarkan apa adanya; build klasik lain → dipindahkan ke `%APPDATA%\Spotify.spotrust-old`, diganti 1.2.63.394, lalu `Users` + `prefs` Anda disalin kembali,
+4. menjalankan `spotrust patch -y` dan memverifikasi arsip, `Spotify.exe`, serta `Spotify.dll`.
+
+Opsi installer saat dijalankan sebagai file:
 
 ```powershell
-.\install.ps1 -Version v0.2.0 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.2.1 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -NoSpotify      # pasang CLI saja, jangan sentuh Spotify
+.\install.ps1 -NoPatch        # pasang/pertahankan Spotify tapi jangan di-patch
 ```
 
 **Unduh manual:** ambil `spotrust.exe` (atau `.zip`) dari
@@ -174,8 +181,8 @@ Lebih suka klik dua kali daripada mengetik perintah? Ambil file `.bat` dari root
 
 | File | Fungsinya |
 |------|-----------|
-| `Spotrust.bat` | Mengunduh `spotrust.exe` terbaru ke `%LOCALAPPDATA%\Programs\Spotrust` (mengganti salinan lama), memastikan Spotify 1.2.63.394 terpasang, lalu menjalankan `spotrust patch` (bertanya y/N). |
-| `Spotrust_Auto.bat` | Sama, tanpa interaksi: memastikan Spotify 1.2.63.394 terpasang, lalu menjalankan `spotrust patch -y`. |
+| `Spotrust.bat` | Mengunduh `spotrust.exe` terbaru ke `%LOCALAPPDATA%\Programs\Spotrust` (mengganti salinan lama), memastikan klien Spotify yang bisa di-patch terpasang (1.2.63.394 bila belum ada atau build klasiknya tidak didukung; klien split-layout modern dibiarkan), lalu menjalankan `spotrust patch` (bertanya y/N). |
+| `Spotrust_Auto.bat` | Sama, tanpa interaksi: memastikan klien Spotify yang bisa di-patch terpasang, lalu menjalankan `spotrust patch -y`. |
 | `Uninstall.bat` | Menyegarkan binary dengan cara yang sama, lalu menjalankan `spotrust restore --remove-backup` untuk mengembalikan `xpui.spa` dan `Spotify.exe` asli. |
 
 Setiap launcher selalu mengambil `releases/latest/download/spotrust.exe`, jadi exe lokal diperbarui otomatis
@@ -206,10 +213,10 @@ Isi rilis yang sama (`spotrust.exe`, `install.ps1`, ketiga launcher `.bat`, kedu
 OCI publik di GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.2.0 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.2.1 -o spotrust
 ```
 
-Tag: `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.0`, `latest` — halaman paket:
+Tag: `0.2.1`, `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.1`, `v0.2.0`, `latest` — halaman paket:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build dari source

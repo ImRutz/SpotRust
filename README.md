@@ -162,20 +162,28 @@ the code around the target still matches.
 
 ## Install / build
 
-### Quick install (prebuilt binary, Windows)
+### Quick install (all-in-one, Windows)
 
-Paste this into PowerShell — no Rust toolchain needed:
+Paste this into PowerShell — no Rust toolchain needed. It installs Spotrust, makes sure a patchable
+Spotify desktop client is installed, patches it and verifies the result:
 
 ```powershell
 irm https://github.com/ImRutz/Spotrust/releases/latest/download/install.ps1 | iex
 ```
 
-The script downloads `spotrust.exe` from the [latest release](https://github.com/ImRutz/Spotrust/releases/latest),
-checks that it runs, installs it to `%LOCALAPPDATA%\Programs\Spotrust`, and adds that folder to your
-user `PATH` (open a new terminal afterwards). Installer options when run as a file:
+What the script does:
+
+1. downloads `spotrust.exe` from the [latest release](https://github.com/ImRutz/Spotrust/releases/latest) and checks that it runs,
+2. installs it to `%LOCALAPPDATA%\Programs\Spotrust` and adds that folder to your user `PATH` (open a new terminal afterwards),
+3. makes sure a patchable Spotify client is installed: missing → downloads and silently installs Spotify 1.2.63.394; a modern split-layout client (1.2.64+) → kept as-is; another classic build → moved aside to `%APPDATA%\Spotify.spotrust-old`, replaced with 1.2.63.394 and your `Users` + `prefs` copied back,
+4. runs `spotrust patch -y` and verifies the archive, `Spotify.exe` and `Spotify.dll`.
+
+Installer options when run as a file:
 
 ```powershell
-.\install.ps1 -Version v0.2.0 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -Version v0.2.1 -InstallDir "D:\Tools\Spotrust" -NoPath
+.\install.ps1 -NoSpotify      # install the CLI only, do not touch Spotify
+.\install.ps1 -NoPatch        # install/keep Spotify but do not patch it
 ```
 
 **Manual download:** grab `spotrust.exe` (or the `.zip`) from the
@@ -188,8 +196,8 @@ Prefer a double-click over typing commands? Grab a `.bat` from the repo root (or
 
 | File | What it does |
 |------|--------------|
-| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), makes sure Spotify 1.2.63.394 is installed, then runs `spotrust patch` (asks y/N). |
-| `Spotrust_Auto.bat` | Same, unattended: ensures Spotify 1.2.63.394 is installed, then runs `spotrust patch -y`. |
+| `Spotrust.bat` | Downloads the newest `spotrust.exe` into `%LOCALAPPDATA%\Programs\Spotrust` (replacing any older copy), makes sure a patchable Spotify client is installed (pinned 1.2.63.394 when missing or an unsupported classic build; modern split-layout clients kept), then runs `spotrust patch` (asks y/N). |
+| `Spotrust_Auto.bat` | Same, unattended: ensures a patchable Spotify client is installed, then runs `spotrust patch -y`. |
 | `Uninstall.bat` | Refreshes the binary the same way, then runs `spotrust restore --remove-backup` to bring the original `xpui.spa` and `Spotify.exe` back. |
 
 Each launcher always fetches `releases/latest/download/spotrust.exe`, so the local exe is updated automatically
@@ -220,10 +228,10 @@ The same release payload (`spotrust.exe`, `install.ps1`, the three `.bat` launch
 OCI package on GitHub Container Registry:
 
 ```powershell
-oras pull ghcr.io/imrutz/spotrust:0.2.0 -o spotrust
+oras pull ghcr.io/imrutz/spotrust:0.2.1 -o spotrust
 ```
 
-Tags: `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.0`, `latest` — package page:
+Tags: `0.2.1`, `0.2.0`, `0.1.5`, `0.1.4`, `0.1.3`, `0.1.2`, `0.1.1`, `0.1.0`, `v0.2.1`, `v0.2.0`, `latest` — package page:
 [ghcr.io/imrutz/spotrust](https://github.com/ImRutz/Spotrust/pkgs/container/spotrust).
 
 ### Build from source
